@@ -1,13 +1,28 @@
 # HTML 资料库管理器
 
-找到本机 HTML，用主题短句识别内容，再搜索和打开原文件；本机管理器模式下还可以直接编辑页面、标注后交给本机 Codex 修改。macOS + Python 3.10+，运行时没有第三方依赖。扫描和搜索不修改源 HTML；只有你在编辑器里点保存或 Codex 任务写回时才改原文件，改之前都会先备份。不上传。
+在 macOS 上搜索本机 HTML、按主题浏览并打开原文件。使用 Python 3.10+，运行时只需标准库。扫描和搜索不修改原 HTML，也不向外发送正文。编辑器会在改写前备份原 HTML。打开原网页、预览外部资源和主动运行 Codex 有不同的网络边界，见下文。
 
-## 两种入口
+## 首次试用
 
-- **静态 HTML 目录**：双击导出的 HTML 即可使用。支持全文搜索、目录筛选、排序、分页、收藏和最近打开。点击在浏览器打开原文件。它不自动发现后续文件变化；双击项目里的 `更新静态目录.command` 重新扫描，并原地刷新 `16-飞书HTML/00-HTML资料库管理器.html`（置顶文件，先写临时文件、fsync 后原子替换）。置顶文件只收录 `16-飞书HTML` 本身（约 1,400 页、25 MB，手机可开）；全库检索用 `启动本机管理器.command`。资料目录下的第一层子目录当作“主题文件夹”，工具栏可按主题筛选，卡片上显示所在主题；默认按最近修改排序，最新在前。导出包含本机路径及搜索用正文，请只在本人设备使用。
-- **可选本机管理器**：双击 `启动本机管理器.command`。打开 `http://127.0.0.1:18455`。它扫描资料目录，可点击刷新并添加目录；源文件由 macOS 打开，保留相对资源。关闭终端或按 Ctrl+C 停止服务。没有安装登录启动，也没有公开网络部署。首次可能需要在 Finder 的“打开”确认脚本运行。端口被其他应用占用时报告错误，不终止其他应用。
+在仓库根目录运行以下命令。它只读取新建的一份示例，不扫描桌面或文稿，也不写入默认状态目录。
 
-原始语音中“取消本机部署”的含义待确认。静态目录交付不依赖服务；持久部署和登录启动不在本轮自动执行。
+```sh
+demo="$(mktemp -d "$HOME/html-library-demo.XXXXXX")"
+mkdir "$demo/sources"
+printf '%s\n' '<!doctype html><meta charset="utf-8"><title>示例资料</title><p>离线搜索样例</p>' > "$demo/sources/example.html"
+python3 manager.py export --root "$demo/sources" --state-dir "$demo/state" --out "$demo/catalog.html"
+```
+
+- **静态目录**。手动打开最后一行打印的 `catalog.html`，搜索「离线搜索样例」。这个文件自包含索引，但不包含原 HTML。新增资料后要重新导出。若想覆盖自己生成的旧目录，显式加 `--force`，程序先写临时文件再原子替换。仓库里的 [index.html](index.html) 是模板，不是已生成的目录。
+- **本机管理器**。用同一份示例启动服务，手动打开终端打印的 `127.0.0.1` 地址，可在其中搜索、刷新或试用编辑器。改完按 Ctrl+C 停止。它不对外监听，也不安装常驻服务。
+
+```sh
+python3 manager.py serve --root "$demo/sources" --state-dir "$demo/state" --port 0
+```
+
+正式使用时，把 `--root` 换成自己选定的资料文件夹，可重复指定。请选用户主目录或个人资料盘内真实存在的非隐藏目录，不使用符号链接。静态导出含路径与可检索正文，仅供自己设备使用。
+
+原有的两个 macOS 启动脚本仍保留。[启动本机管理器.command](启动本机管理器.command) 使用默认扫描范围、状态目录和端口 18455，并打开浏览器。[更新静态目录.command](更新静态目录.command) 针对维护者既有归档目录，会原地替换该目录里的置顶导出。其他用户请用上面的 `export --root ... --out ...` 自选输入和输出。
 
 ## 使用
 
@@ -21,7 +36,7 @@
 
 主题短句按页面标题 → 小标题 → 文件名提取，最长20字符。展示主题依据与原文件名。它是可追溯的主题提取，不是联网 AI 总结。相同 SHA-256 只提示“相同内容”，不删除文件。
 
-收藏与打开记录：本机服务保存于 `~/.local/share/html-manager/`；静态模式保存于当前浏览器 localStorage，两种模式不共享收藏。扫描、检索不使用在线 AI；默认桌面导出包含目录与提取正文，并通过本人桌面同步到 iCloud。请勿对外分享。桌面同步不代替独立备份。云端占位文件只索引文件名，不主动读取正文；点击打开时系统可能下载原件。
+本机服务默认把收藏和打开记录保存在 `~/.local/share/html-manager/`。静态模式保存于当前浏览器的 localStorage，两种模式不共享记录。程序不会主动上传导出。如果输出目录由系统或其他服务同步，文件会随该目录同步。云端占位文件只索引文件名，不主动读取正文，点击打开时系统可能下载原件。
 
 ## 在管理器里编辑（本机管理器模式）
 
@@ -30,11 +45,11 @@
 - **改文字**：默认模式。直接在页面上点进去改错字；工具栏可以加粗、斜体、下划线、删除线、标题 H1–H3、列表、对齐、字色/底色、链接、清除格式。粘贴只保留纯文字。⌘Z / ⇧⌘Z 撤销重做，⌘S 保存。
 - **选元素**：点页面上的任意块，右侧「元素」页可改字号、颜色、间距、宽度、对齐等样式，上移/下移/复制/删除/隐藏，或直接改这一块的 HTML。选中图片可改 alt、换成本机图片（png/jpeg/gif/webp，存进 `<页面名>_assets/`）。
 - **标注**：点「＋ 标注」或在元素页「加标注」，在页面旁写下要改什么（文字/排版/图片/其他）。标注存在管理器状态目录，不写进页面。
-- **交给 Codex**：在「Codex」页勾选标注、写整体要求，点「开始修改」。管理器把页面复制到隔离目录，后台运行本机 `codex exec`（workspace-write 沙箱），改文字、调排版、生成或修改图片都可以；完成后核对原文件没被别人改过，先备份再写回，并把新图片放进 `<页面名>_assets/`。运行期间编辑器锁定；可随时停止；不满意点「撤销这次修改」。真实冒烟：文字改写 + 生图一次约 4–5 分钟。
+- **交给 Codex**：在「Codex」页勾选标注、写整体要求，点「开始修改」。管理器把页面复制到隔离目录，后台运行本机 `codex exec`（workspace-write 沙箱），改文字、调排版、生成或修改图片都可以；完成后核对原文件没被别人改过，先备份再写回，并把新图片放进 `<页面名>_assets/`。运行期间编辑器锁定；可随时停止；不满意点「撤销这次修改」。
 - **版本**：每次保存、恢复、Codex 写回或撤销前都备份原文件（每页保留最近 60 份），「版本」页可一键恢复。
 - **冲突保护**：编辑期间原文件被其他程序改过时，保存会被拒绝，提示复制你的版本或重新载入，不会覆盖。
 
-已知限制：编辑视图不运行页面脚本，脚本生成的内容看不到（脚本代码本身原样保留）；保存时浏览器会规范化 DOM（例如补上 `tbody`、统一属性引号），可能和手写源码有格式差异；换图时图片在上传那一刻就写进 `_assets/`，没点保存也会留下文件；非 UTF-8 或超过 20 MB 的页面只读；Codex 命令找不到时可设 `HTML_MANAGER_CODEX=/绝对路径/codex`。编辑视图会照常加载页面自己引用的远程图片、样式和字体（脚本和网络请求被禁止）；交给 Codex 时，页面片段和标注会随提示词发给你 Codex 账号对应的模型服务。Codex 改完后如果你又保存过，就不能直接「撤销这次修改」，请到「版本」页选具体备份恢复。
+已知限制：编辑视图不运行页面脚本，脚本生成的内容看不到（脚本代码本身原样保留）；保存时浏览器会规范化 DOM（例如补上 `tbody`、统一属性引号），可能和手写源码有格式差异；换图时图片在上传那一刻就写进 `_assets/`，没点保存也会留下文件；非 UTF-8 或超过 20 MB 的页面只读；Codex 命令找不到时可设 `HTML_MANAGER_CODEX=/绝对路径/codex`。编辑视图会照常加载页面自己引用的远程图片、样式和字体（脚本、fetch/XHR 和表单提交被禁止）；交给 Codex 时，页面片段和标注会随提示词发给你 Codex 账号对应的模型服务。Codex 改完后如果你又保存过，就不能直接「撤销这次修改」，请到「版本」页选具体备份恢复。
 
 编辑相关的状态在 `~/.local/share/html-manager/editor/`（版本备份、标注、Codex 任务目录与日志）。
 
@@ -42,29 +57,32 @@
 
 ```sh
 python3 manager.py --help
-python3 manager.py scan --root /绝对路径/资料目录
-python3 manager.py export --root /绝对路径/资料目录 --out /绝对路径/新目录.html
-./更新静态目录.command   # 原地刷新置顶目录（内部：export --root 16-飞书HTML --state-dir ~/.local/share/html-manager/pinned-16 --out .../00-HTML资料库管理器.html --force）；默认不打开浏览器
-./更新静态目录.command --open   # 刷新后在浏览器打开置顶目录（仅手动查看时用，Agent 收尾不要加）
-python3 manager.py serve --port 18455 --open
+python3 manager.py scan --root "$demo/sources" --state-dir "$demo/state"
 python3 -m unittest -v test_library.py test_manager.py test_editor.py test_portable.py
-export PLAYWRIGHT_MODULE=/opt/homebrew/lib/node_modules/playwright/index.mjs  # 本机已装 Playwright 1.57.0
+```
+
+Python 测试使用临时资料、临时状态和模拟 Codex，不调用真实模型。浏览器回归另需 Node.js、Playwright 及可用的浏览器二进制，请把变量设置成本机实际安装位置。
+
+```sh
+export PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
+export CHROME_HEADLESS_SHELL=/path/to/chrome-headless-shell
 node test_browser.mjs
 node test_mobile.mjs
 node test_editor_browser.mjs
 ```
 
-三个浏览器脚本都启动 `~/.local/bin/chrome-headless-shell`（用 `CHROME_HEADLESS_SHELL` 可换路径），不用 Playwright 自带指定的 Chromium 版本。原因：每个 Playwright 版本只认一个固定的 Chromium 版本（1.57.0 认 `chromium_headless_shell-1200`），而本机缓存里是 1208 到 1234，直接 `chromium.launch()` 会报 `Executable doesn't exist`；该包装脚本会选缓存里最新的 headless shell。`test_mobile.mjs` 的 WebKit 部分需要与已装 Playwright 完全对应的 WebKit 版本（1.57.0 要 `webkit-2227`，缓存里只有 `webkit-2287`）；缺失时输出 `WEBKIT NOT INSTALLED - NOT RUN`，汇总行标注 `WEBKIT UNVERIFIED`，这不算通过。设 `REQUIRE_WEBKIT=1` 时缺失 WebKit 会让测试失败退出。
-
-浏览器测试使用明确的临时资料与临时服务，不扫描真实资料。默认不真的调用系统打开：测试服务记录 `/usr/bin/open` 的参数并核对，不会弹出浏览器；测试结束自动删除测试目录。需要肉眼核验时设 `HTML_MANAGER_NATIVE_OPEN=1`，这时会真的打开一个无脚本的测试 HTML 并保留测试目录，核验后手动移入废纸篓。测试停止自己创建的服务。
+Chromium 测试默认使用 `~/.local/bin/chrome-headless-shell`，不启动 Chrome.app。`test_mobile.mjs` 还需与 Playwright 版本匹配的 WebKit，缺失时显示 `WEBKIT UNVERIFIED`，不能算 WebKit 通过。用 `REQUIRE_WEBKIT=1 node test_mobile.mjs` 可要求 WebKit 必跑。浏览器测试默认使用合成资料和独立服务，不调用真实 Codex、不打开桌面浏览器、不写入真实废纸篓。
 
 ## 维护与恢复
 
-模块和边界见 `docs/TECH.md`；需求和验收见 `docs/PRD.md`；执行证据见 `.omc/plans/html-manager-todo.md` 和 `.omc/VALIDATION.md`；审核见 `.omc/cc-review.md` 与 `.omc/nlpm-review.md`。项目没有自动初始化 Git。修改前用 `ai-file-checkpoint` 保存明确文件；恢复到新的不存在目录，核对后再决定替换。没有源文件删除功能。
+- [library.py](library.py) 负责只读扫描和主题提取。
+- [manager.py](manager.py) 管理索引、状态、静态导出和本机服务。[index.html](index.html) 是目录界面。
+- [editor.py](editor.py) 和 [editor.html](editor.html) 实现预览、编辑、版本备份、标注和 Codex 任务。
+- [架构与数据边界](docs/TECH.md) 和 [需求与验收](docs/PRD.md) 说明各模块职责和检查范围。编辑后可在「版本」页查找之前的备份。没有源文件删除功能。
 
 启动时会按当前扫描排除规则过滤旧缓存，避免依赖目录、隐藏路径或符号链接记录重新出现在搜索中。显式选择的资料根目录仍可单独扫描。资料目录配置格式错误时使用默认目录；任务记录格式错误时跳过该任务并保留记录文件；版本索引格式错误或版本名称含路径时忽略对应条目，保存仍须先备份当前页面。正文提取会处理文件末尾尚未闭合的文本和字符实体。
 
-不含登录/支付、云端 AI 总结、运行页面脚本的预览、源文件删除或无人值守服务。编辑测试用假 Codex，不调用真实模型；浏览器编辑测试默认使用 `~/.local/bin/chrome-headless-shell`（可用 `CHROME_HEADLESS_SHELL` 指定）。三条本人真实使用记录待使用后填写，机器测试不等于本人使用体验或付费需求。
+不含登录、支付、云端 AI 总结、运行原页面脚本的编辑预览、源文件删除或无人值守服务。
 
 ## 2026-10-08 手机离线搜索修复
 
@@ -74,4 +92,4 @@ node test_editor_browser.mjs
 
 单独下载目录不包含原 HTML 文件。手机不能访问电脑的 file:// 路径；在手机“文件”里按原文件名寻找另外下载的原件。收藏和最近打开按浏览器保留，不能跨设备同步。文件含本人路径与正文索引，不分享给他人。扫描上限、缺失文件和索引截断仍以“扫描范围”标记为准。
 
-回归检查：`python3 -m unittest -v test_library.py test_manager.py test_portable.py`；`PLAYWRIGHT_MODULE=/opt/homebrew/lib/node_modules/playwright/index.mjs node test_mobile.mjs`（Chromium 走 `~/.local/bin/chrome-headless-shell`，WebKit 缺失时标注未验证，见上文「命令与测试」）。手机回归使用合成样例，在 Chromium 与 WebKit 校验离线导出、全角/正文/标题搜索、占位符安全、输入法、Worker 错误回退、禁存储与禁脚本降级。测试样例默认由测试进程退出时在本地删除,只断言 Trash 调用的命令与参数、不写真实废纸篓;设 `TEST_MOBILE_REAL_TRASH=1` 才经 macOS 原生 Trash API 清理。
+手机回归见上文的 `test_mobile.mjs`。它用合成样例检查离线导出、全角文字、正文和标题搜索、占位符、输入法、Worker 失败回退、禁用存储和无脚本降级。浏览器模拟不能替代真机验收。
