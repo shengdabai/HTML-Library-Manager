@@ -73,6 +73,20 @@ node test_editor_browser.mjs
 
 Chromium 测试默认使用 `~/.local/bin/chrome-headless-shell`，不启动 Chrome.app。`test_mobile.mjs` 还需与 Playwright 版本匹配的 WebKit，缺失时显示 `WEBKIT UNVERIFIED`，不能算 WebKit 通过。用 `REQUIRE_WEBKIT=1 node test_mobile.mjs` 可要求 WebKit 必跑。浏览器测试默认使用合成资料和独立服务，不调用真实 Codex、不打开桌面浏览器、不写入真实废纸篓。
 
+## 目录结构
+
+| 路径 | 用途 |
+| --- | --- |
+| [`library.py`](library.py) | 只读目录扫描、HTML 正文与主题短句提取 |
+| [`manager.py`](manager.py) | 索引状态管理、静态目录导出（`export`）、扫描（`scan`）与本机服务（`serve`） |
+| [`editor.py`](editor.py)、[`editor.html`](editor.html) | 本机编辑工作台后端与界面（版本备份、标注与 Codex 任务调度） |
+| [`index.html`](index.html) | 静态目录与本机服务共用前端模板 |
+| [`启动本机管理器.command`](启动本机管理器.command)、[`更新静态目录.command`](更新静态目录.command) | macOS 双击启动脚本 |
+| [`mobile-shortcuts/`](mobile-shortcuts/) | 手机端快捷试用构建脚本（`build.py`）与说明（`手机试用指导.md`） |
+| [`docs/`](docs/) | 需求与架构文档（[`PRD.md`](docs/PRD.md)、[`REQUEST.md`](docs/REQUEST.md)、[`TECH.md`](docs/TECH.md)） |
+| [`test_library.py`](test_library.py)、[`test_manager.py`](test_manager.py)、[`test_editor.py`](test_editor.py)、[`test_portable.py`](test_portable.py) | Python 标准库单元测试 |
+| [`test_browser.mjs`](test_browser.mjs)、[`test_mobile.mjs`](test_mobile.mjs)、[`test_editor_browser.mjs`](test_editor_browser.mjs) | Playwright 桌面/手机/编辑器浏览器回归测试 |
+
 ## 维护与恢复
 
 - [library.py](library.py) 负责只读扫描和主题提取。
@@ -93,3 +107,7 @@ Chromium 测试默认使用 `~/.local/bin/chrome-headless-shell`，不启动 Chr
 单独下载目录不包含原 HTML 文件。手机不能访问电脑的 file:// 路径；在手机“文件”里按原文件名寻找另外下载的原件。收藏和最近打开按浏览器保留，不能跨设备同步。文件含本人路径与正文索引，不分享给他人。扫描上限、缺失文件和索引截断仍以“扫描范围”标记为准。
 
 手机回归见上文的 `test_mobile.mjs`。它用合成样例检查离线导出、全角文字、正文和标题搜索、占位符、输入法、Worker 失败回退、禁用存储和无脚本降级。浏览器模拟不能替代真机验收。
+
+## 许可
+
+本项目采用 [MIT License](LICENSE) 开源许可。
