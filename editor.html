@@ -6,65 +6,75 @@
 <meta name="referrer" content="no-referrer">
 <title>编辑 HTML · 本机 HTML 资料库</title>
 <style>
-:root{--paper:#f6f5f0;--surface:#fffefa;--ink:#202f30;--muted:#62716d;--line:#d9dfd9;--action:#186358;--action-soft:#e7f0e9;--warning:#855218;--warning-soft:#f6ecdf;--danger:#a33535;--danger-soft:#f7e6e4;--focus:#3478a4;--white:#fff;--canvas:#e9ebe6;--s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.5rem;--xs:.75rem;--sm:.875rem;--base:1rem;--lg:1.2rem;--normal:400;--strong:650;--leading:1.6;--tight:1.15;--radius:.65rem;--radius-small:.4rem;--border:1px;--outline:2px;--focus-width:3px;--focus-offset:3px;--shadow:0 8px 32px #233a2b14;--tap:40px;--side:23rem;--header:auto;--frame-tablet:768px;--frame-phone:390px;--thumb:9rem;--log:14rem;--snippet:12rem;--overlay:#fffefae6;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;--code:ui-monospace,SFMono-Regular,Menlo,monospace}
+:root{--paper:#f6f5f0;--surface:#fffefa;--ink:#202f30;--muted:#5a6965;--line:#d9dfd9;--action:#186358;--action-soft:#e7f0e9;--warning:#855218;--warning-soft:#f6ecdf;--danger:#a33535;--danger-soft:#f7e6e4;--focus:#3478a4;--white:#fff;--canvas:#e9ebe6;--skeleton-base:#e7ece7;--skeleton-shine:#f4f7f4;--diff-add:#e6f4ea;--diff-del:#fce8e6;--s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.5rem;--xs:.75rem;--sm:.875rem;--base:1rem;--lg:1.2rem;--normal:400;--strong:650;--leading:1.6;--tight:1.3;--radius:.65rem;--radius-small:.4rem;--border:1px;--outline:2px;--focus-width:3px;--focus-offset:3px;--shadow:0 8px 32px #233a2b14;--backdrop-opacity:.35;--tap:44px;--side:23rem;--dialog:38rem;--frame-tablet:768px;--frame-phone:390px;--thumb:9rem;--log:14rem;--snippet:12rem;--overlay:#fffefae6;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;--code:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
-html,body{height:100%}
+html,body{height:100%;max-width:100%;overflow-x:clip}
 body{margin:0;background:var(--paper);color:var(--ink);font:var(--normal) var(--sm)/var(--leading) var(--sans);display:flex;flex-direction:column;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:var(--tap);border:var(--border) solid var(--line);border-radius:var(--radius-small);background:var(--surface);padding:0 var(--s3);cursor:pointer}
+button{min-height:var(--tap);border:var(--border) solid var(--line);border-radius:var(--radius-small);background:var(--surface);padding:0 var(--s3);cursor:pointer;max-width:100%}
 button:hover:not(:disabled){border-color:var(--action)}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:var(--action);border-color:var(--action);color:var(--white)}
 button.danger{color:var(--danger)}
 button[aria-pressed="true"]{background:var(--action-soft);border-color:var(--action);color:var(--action);font-weight:var(--strong)}
 :focus-visible{outline:var(--focus-width) solid var(--focus);outline-offset:var(--focus-offset)}
-input,select,textarea{width:100%;min-height:var(--tap);border:var(--border) solid var(--line);border-radius:var(--radius-small);background:var(--white);padding:var(--s1) var(--s2)}
+input,select,textarea{width:100%;min-height:var(--tap);max-width:100%;border:var(--border) solid var(--line);border-radius:var(--radius-small);background:var(--white);padding:var(--s1) var(--s2)}
 textarea{min-height:5.5rem;resize:vertical;line-height:var(--leading)}
 a{color:var(--action)}
-[hidden]{display:none!important}
-.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:var(--border) solid var(--line)}
-.back{text-decoration:none;font-weight:var(--strong);white-space:nowrap}
-.doc-title{flex:1 1 12rem;min-width:0;margin:0;font-size:var(--base);line-height:var(--tight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[hidden],button[hidden]{display:none!important}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:var(--border) solid var(--line);max-width:100%;min-width:0}
+.back{text-decoration:none;font-weight:var(--strong);white-space:nowrap;min-height:var(--tap);display:inline-flex;align-items:center}
+.doc-title{flex:1 1 10rem;min-width:0;margin:0;font-size:var(--base);line-height:var(--tight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status{padding:var(--s1) var(--s2);border-radius:var(--radius-small);background:var(--action-soft);color:var(--action);font-size:var(--xs);white-space:nowrap}
 .status[data-tone="dirty"]{background:var(--warning-soft);color:var(--warning)}
 .status[data-tone="error"]{background:var(--danger-soft);color:var(--danger)}
-.group{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center}
-.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:var(--border) solid var(--line)}
+.group{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;min-width:0;max-width:100%}
+.lang-toggle{min-height:var(--tap);padding:0 var(--s2);font-size:var(--xs)}
+.mobile-bar-toggle{display:none;min-height:var(--tap);padding:0 var(--s2);font-size:var(--xs)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:var(--border) solid var(--line);max-width:100%;min-width:0}
 .toolbar button{min-width:var(--tap);padding:0 var(--s2)}
-.toolbar .sep{width:var(--border);align-self:stretch;background:var(--line)}
-.toolbar select{width:auto}
-.color-tool{display:inline-flex;align-items:center;gap:var(--s1);font-size:var(--xs);color:var(--muted)}
+.toolbar .sep{width:var(--border);min-height:1.5rem;align-self:center;background:var(--line)}
+.toolbar select{width:auto;min-width:0}
+.color-tool{display:inline-flex;align-items:center;gap:var(--s1);font-size:var(--xs);color:var(--muted);white-space:nowrap}
 .color-tool input{width:var(--tap);padding:var(--s1)}
-.notice{margin:0;padding:var(--s2) var(--s4);background:var(--warning-soft);color:var(--warning);border-bottom:var(--border) solid var(--line)}
+.notice{margin:0;padding:var(--s2) var(--s4);background:var(--warning-soft);color:var(--warning);border-bottom:var(--border) solid var(--line);overflow-wrap:anywhere}
 .notice[data-tone="error"]{background:var(--danger-soft);color:var(--danger)}
 .notice[data-tone="ok"]{background:var(--action-soft);color:var(--action)}
-.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--side)}
+.recovery-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2);padding:var(--s2) var(--s4);border-bottom:var(--border) solid var(--line);font-size:var(--sm);overflow-wrap:anywhere}
+.recovery-banner.warn{background:var(--warning-soft);color:var(--warning)}
+.recovery-banner.error{background:var(--danger-soft);color:var(--danger)}
+.workspace{flex:1;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) var(--side)}
 .stage{position:relative;min-width:0;min-height:0;overflow:auto;background:var(--canvas);display:flex;justify-content:center}
-.stage iframe{display:block;width:100%;height:100%;border:0;background:var(--white);box-shadow:var(--shadow)}
-.stage[data-width="tablet"] iframe{width:var(--frame-tablet)}
-.stage[data-width="phone"] iframe{width:var(--frame-phone)}
-.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:var(--s5);background:var(--overlay);text-align:center;font-size:var(--base)}
-.side{display:flex;flex-direction:column;min-height:0;border-left:var(--border) solid var(--line);background:var(--surface)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:var(--border) solid var(--line)}
-.tabs button{border:0;border-radius:0;border-bottom:var(--outline) solid transparent}
+.stage iframe{display:block;width:100%;max-width:100%;height:100%;border:0;background:var(--white);box-shadow:var(--shadow)}
+.stage[data-width="tablet"] iframe{width:var(--frame-tablet);max-width:100%}
+.stage[data-width="phone"] iframe{width:var(--frame-phone);max-width:100%}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s3);padding:var(--s5);background:var(--overlay);text-align:center;font-size:var(--base)}
+.skeleton-box{width:min(28rem,90%);display:flex;flex-direction:column;gap:var(--s2)}
+.skeleton-line{height:1rem;border-radius:var(--radius-small);background:linear-gradient(90deg,var(--skeleton-base) 25%,var(--skeleton-shine) 50%,var(--skeleton-base) 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.skeleton-line.wide{width:70%;height:1.4rem}
+.skeleton-line.short{width:45%}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.side{display:flex;flex-direction:column;min-height:0;min-width:0;border-left:var(--border) solid var(--line);background:var(--surface)}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:var(--border) solid var(--line)}
+.tabs button{border:0;border-radius:0;border-bottom:var(--outline) solid transparent;min-width:0;padding:0 var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs button[aria-selected="true"]{border-bottom-color:var(--action);color:var(--action);font-weight:var(--strong)}
-.panel{flex:1;min-height:0;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3)}
+.panel{flex:1;min-height:0;min-width:0;overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3)}
 .panel h2{margin:0;font-size:var(--base)}
 .panel h3{margin:var(--s2) 0 0;font-size:var(--sm);color:var(--muted)}
-.hint{margin:0;color:var(--muted);font-size:var(--xs)}
+.hint{margin:0;color:var(--muted);font-size:var(--xs);overflow-wrap:anywhere}
 .crumbs{display:flex;flex-wrap:wrap;gap:var(--s1)}
-.crumbs button{min-height:auto;padding:0 var(--s2);font-size:var(--xs)}
-.fields{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.crumbs button{min-height:var(--tap);padding:0 var(--s2);font-size:var(--xs)}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s2)}
 .field{display:flex;flex-direction:column;gap:var(--s1);font-size:var(--xs);color:var(--muted);min-width:0}
 .field.wide{grid-column:1/-1}
-.pair{display:flex;gap:var(--s1)}
+.pair{display:flex;gap:var(--s1);min-width:0}
 .pair input[type="color"]{flex:0 0 var(--tap);padding:var(--s1)}
-.check{display:flex;align-items:center;gap:var(--s2);font-size:var(--sm)}
+.check{display:flex;align-items:center;gap:var(--s2);font-size:var(--sm);min-height:var(--tap)}
 .check input{width:auto;min-height:auto}
 .row-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .thumb{max-width:100%;max-height:var(--thumb);object-fit:contain;border:var(--border) solid var(--line);border-radius:var(--radius-small);background:var(--canvas)}
 .snippet{font-family:var(--code);font-size:var(--xs);min-height:var(--snippet)}
-.card{border:var(--border) solid var(--line);border-radius:var(--radius);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2);background:var(--white)}
+.card{border:var(--border) solid var(--line);border-radius:var(--radius);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2);background:var(--white);min-width:0}
 .card[data-active="true"]{border-color:var(--action);box-shadow:0 0 0 var(--border) var(--action)}
 .card-head{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
 .card-head strong{flex:1;min-width:0}
@@ -72,106 +82,150 @@ a{color:var(--action)}
 .badge[data-tone="warn"]{background:var(--warning-soft);color:var(--warning)}
 .badge[data-tone="error"]{background:var(--danger-soft);color:var(--danger)}
 .quote{margin:0;padding-left:var(--s2);border-left:var(--outline) solid var(--line);color:var(--muted);font-size:var(--xs);overflow-wrap:anywhere;max-height:4.8em;overflow:hidden}
-.log{margin:0;max-height:var(--log);overflow:auto;padding:var(--s2);background:var(--canvas);border-radius:var(--radius-small);font:var(--xs)/1.5 var(--code);white-space:pre-wrap;overflow-wrap:anywhere}
+.log,.diff-view{margin:0;max-height:var(--log);overflow:auto;padding:var(--s2);background:var(--canvas);border-radius:var(--radius-small);font:var(--xs)/1.5 var(--code);white-space:pre-wrap;overflow-wrap:anywhere}
+.diff-line{display:block;padding:0 var(--s1)}
+.diff-line.add{background:var(--diff-add);color:var(--action)}
+.diff-line.del{background:var(--diff-del);color:var(--danger)}
+.diff-line.meta{color:var(--muted);font-weight:var(--strong)}
 .summary{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-.version{display:flex;align-items:center;gap:var(--s2);border-bottom:var(--border) solid var(--line);padding-bottom:var(--s2)}
+.version{display:flex;align-items:center;gap:var(--s2);border-bottom:var(--border) solid var(--line);padding-bottom:var(--s2);min-width:0}
 .version div{flex:1;min-width:0}
 .version p{margin:0;overflow-wrap:anywhere}
 .empty{color:var(--muted);text-align:center;padding:var(--s5) 0}
-details summary{cursor:pointer;color:var(--muted)}
+details summary{cursor:pointer;color:var(--muted);min-height:var(--tap);display:flex;align-items:center}
+dialog{width:min(var(--dialog),calc(100vw - 1.5rem));max-width:calc(100vw - 1.5rem);border:var(--border) solid var(--line);border-radius:var(--radius);padding:var(--s5);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+dialog::backdrop{background:var(--ink);opacity:var(--backdrop-opacity)}
+dialog h2{margin:0 0 var(--s3);font-size:var(--lg)}
+dialog p{margin:0 0 var(--s3);overflow-wrap:anywhere}
+.dialog-error{margin:var(--s2) 0 0;color:var(--danger);font-size:var(--xs)}
+.dialog-actions{display:flex;gap:var(--s2);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--s4)}
+.pro-hint{margin-top:auto;padding-top:var(--s3);border-top:var(--border) dashed var(--line);font-size:var(--xs);color:var(--muted)}
 @media (max-width:900px){
   body{overflow:auto;height:auto}
   .workspace{display:flex;flex-direction:column}
-  .stage{height:70vh;flex:none}
+  .stage{height:68vh;flex:none}
   .side{border-left:0;border-top:var(--border) solid var(--line)}
   .panel{overflow:visible}
   .stage[data-width="tablet"] iframe{width:100%}
 }
+@media (max-width:680px){
+  .mobile-bar-toggle{display:inline-flex;align-items:center}
+  .toolbar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:var(--s2)}
+  .toolbar > *{flex:0 0 auto}
+  .toolbar.collapsed{display:none}
+}
 @media (max-width:480px){
-  .topbar,.toolbar{padding:var(--s2)}
-  .fields{grid-template-columns:1fr}
+  .topbar{padding:var(--s2);gap:var(--s1) var(--s2)}
+  .topbar button{padding:0 var(--s2);font-size:var(--xs)}
+  .fields{grid-template-columns:minmax(0,1fr)}
   .doc-title{flex-basis:100%;order:3}
+  .panel{padding:var(--s3)}
+  .tabs button{font-size:var(--xs)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 }
 </style>
 </head>
 <body>
 <header class="topbar">
-  <a class="back" href="/">← 资料库</a>
+  <a class="back" id="backLink" href="/">← 资料库</a>
   <h1 class="doc-title" id="docTitle">正在载入…</h1>
   <span class="status" id="status" role="status">载入中</span>
   <div class="group" role="group" aria-label="编辑模式">
-    <button id="modeText" data-mode="text" aria-pressed="true" title="直接在页面上改字、改格式">改文字</button>
-    <button id="modeSelect" data-mode="select" aria-pressed="false" title="点选元素，调整样式、图片和位置">选元素</button>
+    <button type="button" id="modeText" data-mode="text" aria-pressed="true" title="直接在页面上改字、改格式">改文字</button>
+    <button type="button" id="modeSelect" data-mode="select" aria-pressed="false" title="点选元素，调整样式、图片和位置">选元素</button>
   </div>
   <div class="group">
-    <button id="undo" title="撤销（⌘Z）" aria-label="撤销">↶</button>
-    <button id="redo" title="重做（⇧⌘Z）" aria-label="重做">↷</button>
-    <button id="annotate" title="给选中的文字或元素加标注，之后交给 Codex">＋ 标注</button>
-    <button id="openBrowser" title="用系统默认浏览器打开原文件">浏览器打开</button>
-    <button id="save" class="primary" title="保存到原文件（⌘S），保存前自动备份">保存</button>
+    <button type="button" id="undo" title="撤销（⌘Z）" aria-label="撤销">↶</button>
+    <button type="button" id="redo" title="重做（⇧⌘Z）" aria-label="重做">↷</button>
+    <button type="button" id="annotate" title="给选中的文字或元素加标注，之后交给 Codex">＋ 标注</button>
+    <button type="button" id="openBrowser" title="用系统默认浏览器打开原文件">浏览器打开</button>
+    <button type="button" id="save" class="primary" title="保存到原文件（⌘S），保存前自动备份">保存</button>
+    <button type="button" id="toggleFormatBar" class="mobile-bar-toggle" aria-expanded="true" aria-controls="formatBar">格式</button>
+    <button type="button" id="langToggle" class="lang-toggle" aria-label="切换语言 / Switch language">EN</button>
   </div>
 </header>
 <div class="toolbar" id="formatBar" role="toolbar" aria-label="文字格式">
-  <button data-cmd="bold" title="加粗"><b>B</b></button>
-  <button data-cmd="italic" title="斜体"><i>I</i></button>
-  <button data-cmd="underline" title="下划线"><u>U</u></button>
-  <button data-cmd="strikeThrough" title="删除线"><s>S</s></button>
+  <button type="button" data-cmd="bold" title="加粗"><b>B</b></button>
+  <button type="button" data-cmd="italic" title="斜体"><i>I</i></button>
+  <button type="button" data-cmd="underline" title="下划线"><u>U</u></button>
+  <button type="button" data-cmd="strikeThrough" title="删除线"><s>S</s></button>
   <span class="sep"></span>
-  <button data-block="h1" title="一级标题">H1</button>
-  <button data-block="h2" title="二级标题">H2</button>
-  <button data-block="h3" title="三级标题">H3</button>
-  <button data-block="p" title="正文段落">正文</button>
-  <button data-cmd="insertUnorderedList" title="项目列表">• 列表</button>
-  <button data-cmd="insertOrderedList" title="编号列表">1. 列表</button>
+  <button type="button" data-block="h1" title="一级标题">H1</button>
+  <button type="button" data-block="h2" title="二级标题">H2</button>
+  <button type="button" data-block="h3" title="三级标题">H3</button>
+  <button type="button" data-block="p" title="正文段落">正文</button>
+  <button type="button" data-cmd="insertUnorderedList" title="项目列表">• 列表</button>
+  <button type="button" data-cmd="insertOrderedList" title="编号列表">1. 列表</button>
   <span class="sep"></span>
-  <button data-cmd="justifyLeft" title="左对齐">左</button>
-  <button data-cmd="justifyCenter" title="居中">中</button>
-  <button data-cmd="justifyRight" title="右对齐">右</button>
+  <button type="button" data-cmd="justifyLeft" title="左对齐">左</button>
+  <button type="button" data-cmd="justifyCenter" title="居中">中</button>
+  <button type="button" data-cmd="justifyRight" title="右对齐">右</button>
   <span class="sep"></span>
   <label class="color-tool">字色<input type="color" id="foreColor" value="#202f30"></label>
   <label class="color-tool">底色<input type="color" id="backColor" value="#fff3a3"></label>
-  <button data-cmd="createLink" title="把选中文字设为链接">链接</button>
-  <button data-cmd="unlink" title="取消链接">去链接</button>
-  <button data-cmd="removeFormat" title="清除选中文字的格式">清除格式</button>
+  <button type="button" data-cmd="createLink" title="把选中文字设为链接">链接</button>
+  <button type="button" data-cmd="unlink" title="取消链接">去链接</button>
+  <button type="button" data-cmd="removeFormat" title="清除选中文字的格式">清除格式</button>
   <span class="sep"></span>
   <select id="frameWidth" aria-label="预览宽度"><option value="full">桌面宽度</option><option value="tablet">平板 768</option><option value="phone">手机 390</option></select>
 </div>
-<p class="notice" id="notice" hidden></p>
+<div id="offlineBanner" class="recovery-banner warn" role="alert" hidden>
+  <span id="offlineText">当前网络断开或无法连接本机管理器，轮询已暂停。</span>
+  <button type="button" id="reconnectBtn">重新连接</button>
+</div>
+<div id="permissionCard" class="recovery-banner error" role="alert" hidden>
+  <span id="permissionText">权限不足或校验令牌被拒绝（HTTP 403 / EACCES）。请重新打开管理器。</span>
+  <div class="row-actions">
+    <button type="button" id="permissionReload">重新加载</button>
+    <a class="back" href="/">返回资料库</a>
+  </div>
+</div>
+<p class="notice" id="notice" role="status" aria-live="polite" hidden></p>
 <main class="workspace">
-  <section class="stage" id="stage" data-width="full" aria-label="页面预览">
+  <section class="stage" id="stage" data-width="full" aria-label="页面预览" aria-busy="true">
     <iframe id="frame" title="可编辑的页面" sandbox="allow-same-origin"></iframe>
+    <div class="overlay" id="loadingSkeleton" aria-hidden="true">
+      <div class="skeleton-box">
+        <div class="skeleton-line wide"></div>
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line short"></div>
+      </div>
+      <span class="hint" id="loadingText">正在加载页面预览…</span>
+    </div>
     <div class="overlay" id="overlay" hidden></div>
   </section>
   <aside class="side" aria-label="编辑面板">
-    <div class="tabs" role="tablist">
-      <button role="tab" data-tab="element" aria-selected="true">元素</button>
-      <button role="tab" data-tab="notes" aria-selected="false">标注 <span id="noteCount"></span></button>
-      <button role="tab" data-tab="codex" aria-selected="false">Codex</button>
-      <button role="tab" data-tab="versions" aria-selected="false">版本</button>
+    <div class="tabs" id="tabList" role="tablist" aria-label="编辑工作区标签">
+      <button type="button" role="tab" id="tab-element" data-tab="element" aria-controls="panel-element" aria-selected="true" tabindex="0">元素</button>
+      <button type="button" role="tab" id="tab-notes" data-tab="notes" aria-controls="panel-notes" aria-selected="false" tabindex="-1">标注 <span id="noteCount"></span></button>
+      <button type="button" role="tab" id="tab-codex" data-tab="codex" aria-controls="panel-codex" aria-selected="false" tabindex="-1">Codex</button>
+      <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="panel-versions" aria-selected="false" tabindex="-1">版本</button>
     </div>
-    <section class="panel" data-panel="element" role="tabpanel">
+    <section class="panel" id="panel-element" data-panel="element" role="tabpanel" aria-labelledby="tab-element">
       <div id="elementEmpty" class="empty">在「选元素」模式点击页面上的任意部分，<br>或在「改文字」模式点进文字，这里会显示它的样式和操作。</div>
       <div id="elementBox" hidden>
         <h2 id="elementName"></h2>
         <div class="crumbs" id="crumbs" aria-label="所在层级"></div>
         <div class="row-actions">
-          <button id="selectParent">选上一级</button>
-          <button id="moveUp">上移</button>
-          <button id="moveDown">下移</button>
-          <button id="duplicate">复制一份</button>
-          <button id="remove" class="danger">删除</button>
+          <button type="button" id="selectParent">选上一级</button>
+          <button type="button" id="moveUp">上移</button>
+          <button type="button" id="moveDown">下移</button>
+          <button type="button" id="duplicate">复制一份</button>
+          <button type="button" id="remove" class="danger">删除</button>
         </div>
         <div id="imageBox" class="card" hidden>
           <strong>图片</strong>
-          <img id="imageThumb" class="thumb" alt="">
+          <img id="imageThumb" class="thumb" alt="当前选中图片预览">
           <p class="hint" id="imageSrc"></p>
           <label class="field">替代文字（alt）<input id="imageAlt"></label>
           <div class="row-actions">
-            <button id="replaceImage">换成本机图片…</button>
+            <button type="button" id="replaceImage">换成本机图片…</button>
             <input type="file" id="imageFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
           </div>
           <label class="field">想让 Codex 怎么改这张图<textarea id="imageAsk" placeholder="例如：换成更明亮的配色；去掉右下角文字；按同样风格重画成横版"></textarea></label>
-          <button id="imageToCodex">加入标注，交给 Codex 改图</button>
+          <button type="button" id="imageToCodex">加入标注，交给 Codex 改图</button>
         </div>
         <h3>样式（只作用于这个元素）</h3>
         <div class="fields" id="styleFields"></div>
@@ -179,43 +233,70 @@ details summary{cursor:pointer;color:var(--muted)}
         <details id="htmlDetails">
           <summary>直接编辑这段 HTML</summary>
           <textarea id="htmlEditor" class="snippet" spellcheck="false"></textarea>
-          <div class="row-actions"><button id="applyHtml">应用这段 HTML</button></div>
+          <div class="row-actions"><button type="button" id="applyHtml">应用这段 HTML</button></div>
         </details>
-        <button id="annotateElement">给这个元素加标注</button>
+        <button type="button" id="annotateElement">给这个元素加标注</button>
       </div>
     </section>
-    <section class="panel" data-panel="notes" role="tabpanel" hidden>
+    <section class="panel" id="panel-notes" data-panel="notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
       <h2>标注</h2>
       <p class="hint">选中文字或元素后点「＋ 标注」，写下想怎么改。勾选的未完成标注会一起交给 Codex。标注自动保存，不会写进页面。</p>
       <div id="noteList"></div>
     </section>
-    <section class="panel" data-panel="codex" role="tabpanel" hidden>
+    <section class="panel" id="panel-codex" data-panel="codex" role="tabpanel" aria-labelledby="tab-codex" hidden>
       <h2>交给 Codex 修改</h2>
-      <p class="hint" id="codexHint">Codex 在隔离目录里改一份副本；完成后管理器先备份原文件再写回，可一键撤销。改图时 Codex 会用它的生图工具，新图片放在页面旁的资源文件夹里。</p>
+      <p class="hint" id="codexHint">Codex 在隔离目录里改一份副本；完成后管理器先备份原文件再写回，可一键撤销。改图时仅允许真实 PNG/JPEG/GIF/WebP 图片，且经过内容安全校验。</p>
       <label class="field wide">整体要求（可选）<textarea id="codexAsk" placeholder="例如：把第二部分改写得更口语化；统一小标题样式；整体排版更紧凑"></textarea></label>
       <label class="check"><input type="checkbox" id="codexNotes" checked>一起处理已勾选的标注（<span id="pickedCount">0</span> 条）</label>
-      <div class="row-actions"><button id="codexRun" class="primary">开始修改</button></div>
+      <div class="row-actions"><button type="button" id="codexRun" class="primary">开始修改</button></div>
       <div id="jobBox" class="card" hidden>
         <div class="card-head"><strong id="jobTitle">任务</strong><span class="badge" id="jobStatus"></span></div>
         <p class="hint" id="jobMeta"></p>
         <p class="summary" id="jobSummary"></p>
+        <details id="jobDiffBox" hidden><summary>查看改动对比（Diff）</summary><div class="diff-view" id="jobDiff"></div></details>
         <details id="jobLogBox"><summary>运行日志（最近部分）</summary><pre class="log" id="jobLog"></pre></details>
         <div class="row-actions">
-          <button id="jobCancel" class="danger" hidden>停止任务</button>
-          <button id="jobUndo" hidden>撤销这次修改</button>
+          <button type="button" id="jobCancel" class="danger" hidden>停止任务</button>
+          <button type="button" id="jobUndo" hidden>撤销这次修改</button>
         </div>
       </div>
       <h3>历史任务</h3>
       <div id="jobList"></div>
     </section>
-    <section class="panel" data-panel="versions" role="tabpanel" hidden>
+    <section class="panel" id="panel-versions" data-panel="versions" role="tabpanel" aria-labelledby="tab-versions" hidden>
       <h2>版本备份</h2>
-      <p class="hint">每次保存、恢复或 Codex 写回前，原文件都会先备份到这里（每个页面保留最近 60 份）。</p>
+      <p class="hint">每次保存、恢复或 Codex 写回前，原文件都会先备份到这里（每个页面保留最近 60 份）。点击「恢复」可先查看文本 Diff 对比。</p>
       <div id="versionList"></div>
+      <p class="pro-hint">HTML Library Manager · <a href="https://zturnsgo.com" target="_blank" rel="noopener noreferrer">zturnsgo.com</a> · <a href="mailto:tony@zturnsgo.com">tony@zturnsgo.com</a></p>
     </section>
   </aside>
 </main>
-<script>
+
+<dialog id="linkDialog" aria-labelledby="linkDialogTitle">
+  <h2 id="linkDialogTitle">插入或修改链接</h2>
+  <p class="hint">仅允许 https://、http://、mailto:、# 锚点或相对路径，自动拦截 javascript:/data:/vbscript:。</p>
+  <label class="field">链接地址<input id="linkUrl" type="text" placeholder="https://example.com" spellcheck="false" autocomplete="off"></label>
+  <p id="linkError" class="dialog-error" role="alert" hidden></p>
+  <div class="dialog-actions">
+    <button type="button" id="linkCancel">取消</button>
+    <button type="button" id="linkConfirm" class="primary">确定</button>
+  </div>
+</dialog>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">确认操作</h2>
+  <p id="confirmMessage"></p>
+  <div id="confirmDiffWrap" hidden>
+    <p class="hint" id="confirmDiffMeta"></p>
+    <div id="confirmDiff" class="diff-view"></div>
+  </div>
+  <div class="dialog-actions">
+    <button type="button" id="confirmCancel">取消</button>
+    <button type="button" id="confirmOk" class="primary">确认</button>
+  </div>
+</dialog>
+
+<script nonce="__NONCE__">
 'use strict';
 const TOKEN='__TOKEN__';
 const $=id=>document.getElementById(id);
@@ -224,6 +305,7 @@ const FINAL=new Set(['applied','failed','cancelled','conflict','nochange','inter
 const STATUS={queued:'排队中',running:'运行中',applied:'已写回',failed:'失败',cancelled:'已取消',conflict:'有冲突未写回',nochange:'没有改动',interrupted:'已中断',undone:'已撤销'};
 const KINDS={text:'文字内容',layout:'排版样式',image:'图片',other:'其他'};
 const HM_ATTRS=['data-hm-hover','data-hm-selected','data-hm-note'];
+const MAX_POLL_FAILURES=5;
 const STYLE_FIELDS=[
   ['font-size','字号','如 18px'],['font-weight','字重','',['','400','500','600','700','800']],
   ['color','文字颜色','',null,'color'],['background-color','背景色','',null,'color'],
@@ -231,32 +313,124 @@ const STYLE_FIELDS=[
   ['margin','外边距','如 0 0 16px'],['padding','内边距','如 12px 16px'],
   ['width','宽度','如 100% 或 320px'],['max-width','最大宽度','如 720px'],
   ['border-radius','圆角','如 8px'],['letter-spacing','字间距','如 0.02em']];
-let info=null,doc=null,mode='text',selected=null,hovered=null,digest='';
-let notes=[],picked=new Set(),activeNote='',noteTimer=null,notesSaving=Promise.resolve();
-let stack=[],cursor=-1,savedKey='',snapTimer=null,dirty=false,saving=false,locked=false;
-let job=null,pollTimer=null,savedRange=null,frameReady=false,flash='',uploading=0;
 
-async function api(action,payload,get){
-  const response=get?await fetch('/api/editor/'+action+'?'+new URLSearchParams(payload)):
-    await fetch((action==='open'?'/api/':'/api/editor/')+action,{method:'POST',headers:{'Content-Type':'application/json','X-HTML-Token':TOKEN},body:JSON.stringify(payload)});
+let lang='zh';
+try{const savedLang=localStorage.getItem('html-library-lang');if(savedLang==='en'||savedLang==='zh')lang=savedLang}catch{}
+const prefersReducedMotion=()=>window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let info=null,doc=null,mode='text',selected=null,hovered=null,digest='';
+let notes=[],picked=new Set(),activeNote='',noteTimer=null,notesSaving=Promise.resolve(),notesInFlight=0,pendingNoteSave=false;
+let stack=[],cursor=-1,savedKey='',snapTimer=null,dirty=false,saving=false,locked=false,docComposing=false;
+let job=null,pollTimer=null,pollFailures=0,loadController=null,savedRange=null,frameReady=false,flash='',uploading=0;
+let confirmResolver=null;
+
+function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
+function notify(text,tone){const box=$('notice');box.hidden=!text;box.textContent=text||'';box.dataset.tone=tone||'';box.setAttribute('role',tone==='error'?'alert':'status')}
+function setStatus(text,tone){$('status').textContent=text;$('status').dataset.tone=tone||''}
+function timeText(seconds){return seconds?new Date(seconds*1000).toLocaleString(lang==='en'?'en-US':'zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}
+function sizeText(bytes){return bytes>1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB'}
+function showPermission(message){$('permissionCard').hidden=false;$('permissionText').textContent=message}
+function hidePermission(){$('permissionCard').hidden=true}
+function setOfflineBanner(show,message){$('offlineBanner').hidden=!show;if(message)$('offlineText').textContent=message}
+
+function validateSafeLinkUrl(raw){
+  const trimmed=String(raw||'').trim();
+  if(!trimmed)return{ok:false,error:'请输入链接地址。'};
+  if(/[\x00-\x1f\x7f]/.test(trimmed))return{ok:false,error:'链接包含非法控制字符，已拒绝。'};
+  if(trimmed.startsWith('#'))return{ok:true,url:trimmed};
+  if(trimmed.startsWith('//'))return{ok:false,error:'不允许省略协议的 // 链接，请显式使用 https://。'};
+  const schemeMatch=trimmed.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+  if(schemeMatch){
+    const scheme=schemeMatch[1].toLowerCase()+':';
+    if(!['https:','http:','mailto:'].includes(scheme)){
+      return{ok:false,error:'不支持的链接协议（'+scheme+'）；仅允许 https:、http:、mailto:、# 或相对路径。'};
+    }
+    try{
+      const parsed=new URL(trimmed);
+      if(!['https:','http:','mailto:'].includes(parsed.protocol))return{ok:false,error:'链接协议校验失败。'};
+    }catch{
+      return{ok:false,error:'链接格式无效，请检查地址。'};
+    }
+    return{ok:true,url:trimmed};
+  }
+  return{ok:true,url:trimmed};
+}
+
+function renderDiff(container,diffPayload){
+  container.replaceChildren();
+  if(!diffPayload||diffPayload.unchanged||!diffPayload.diff){
+    container.append(el('span','没有文本差异。','diff-line meta'));
+    return;
+  }
+  for(const line of diffPayload.diff.split('\n')){
+    const cls=line.startsWith('+++')||line.startsWith('---')||line.startsWith('@@')?'diff-line meta':line.startsWith('+')?'diff-line add':line.startsWith('-')?'diff-line del':'diff-line';
+    container.append(el('span',line,cls));
+  }
+  if(diffPayload.truncated)container.append(el('span','…（差异较长，仅预览前段）','diff-line meta'));
+}
+
+function openConfirm({title,message,okLabel,diffPromise}){
+  $('confirmTitle').textContent=title||'确认操作';
+  $('confirmMessage').textContent=message||'';
+  $('confirmOk').textContent=okLabel||'确认';
+  const wrap=$('confirmDiffWrap'),box=$('confirmDiff'),meta=$('confirmDiffMeta');
+  if(diffPromise){
+    wrap.hidden=false;
+    meta.textContent='正在计算改动对比…';
+    box.replaceChildren(el('span','加载中…','diff-line meta'));
+    diffPromise.then(d=>{
+      meta.textContent='新增 '+d.added+' 行 · 删除 '+d.removed+' 行'+(d.truncated?'（已截断预览）':'');
+      renderDiff(box,d);
+    }).catch(()=>{meta.textContent='暂时无法生成改动对比。';box.replaceChildren()});
+  }else{
+    wrap.hidden=true;
+    box.replaceChildren();
+  }
+  $('confirmDialog').showModal();
+  return new Promise(resolve=>{confirmResolver=resolve});
+}
+
+function closeConfirm(accepted){
+  const resolver=confirmResolver;confirmResolver=null;
+  if($('confirmDialog').open)$('confirmDialog').close();
+  if(resolver)resolver(accepted);
+}
+
+async function api(action,payload,get,signal){
+  const response=get?await fetch('/api/editor/'+action+'?'+new URLSearchParams(payload),{signal}):
+    await fetch((action==='open'?'/api/':'/api/editor/')+action,{method:'POST',headers:{'Content-Type':'application/json; charset=utf-8','X-HTML-Token':TOKEN},body:JSON.stringify(payload),signal});
   let data={};
   try{data=await response.json()}catch(_){}
-  if(!response.ok){const error=new Error(data.error||('请求失败（'+response.status+'）'));error.status=response.status;throw error}
+  if(!response.ok){
+    const error=new Error(data.error||('请求失败（'+response.status+'）'));
+    error.status=response.status;
+    if(response.status===403)showPermission(error.message);
+    throw error;
+  }
   return data;
 }
-function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
-function notify(text,tone){const box=$('notice');box.hidden=!text;box.textContent=text||'';box.dataset.tone=tone||'';}
-function setStatus(text,tone){$('status').textContent=text;$('status').dataset.tone=tone||''}
-function timeText(seconds){return seconds?new Date(seconds*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}
-function sizeText(bytes){return bytes>1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB'}
 
 /* ---------- loading ---------- */
-async function load(keepTab){
+async function load(){
+  if(loadController){loadController.abort();loadController=null}
+  loadController=new AbortController();
+  const signal=loadController.signal;
   // Keep a success message (restored / Codex applied / undone) across the preview reload.
   const box=$('notice');flash=!box.hidden&&box.dataset.tone==='ok'?box.textContent:'';
+  $('stage').setAttribute('aria-busy','true');
+  $('loadingSkeleton').hidden=false;
   try{
-    info=await api('info',{id:pageId},true);
-  }catch(error){setStatus('无法载入','error');notify(error.message,'error');$('docTitle').textContent='无法打开这个页面';lockUi('无法载入：'+error.message);return}
+    info=await api('info',{id:pageId},true,signal);
+    hidePermission();
+    setOfflineBanner(false);
+  }catch(error){
+    if(error&&error.name==='AbortError')return;
+    $('stage').setAttribute('aria-busy','false');
+    $('loadingSkeleton').hidden=true;
+    setStatus('无法载入','error');notify(error.message,'error');$('docTitle').textContent='无法打开这个页面';
+    if(error.status===403)showPermission(error.message);
+    lockUi('无法载入：'+error.message);return;
+  }
   digest=info.digest;
   document.title='编辑 · '+info.record.title;
   $('docTitle').textContent=info.record.title;
@@ -269,8 +443,11 @@ async function load(keepTab){
 }
 $('frame').addEventListener('load',()=>{
   doc=$('frame').contentDocument;
+  $('stage').setAttribute('aria-busy','false');
+  $('loadingSkeleton').hidden=true;
   if(!doc||!doc.body||!info)return;
   frameReady=true;
+  docComposing=false;
   const css=getComputedStyle(document.documentElement);
   const style=doc.createElement('style');
   style.setAttribute('data-hm-editor','');
@@ -281,7 +458,9 @@ $('frame').addEventListener('load',()=>{
   doc.addEventListener('mouseover',onHover,true);
   doc.addEventListener('mouseout',()=>setHover(null),true);
   doc.addEventListener('click',onClick,true);
-  doc.addEventListener('input',changed);
+  doc.addEventListener('compositionstart',()=>{docComposing=true;clearTimeout(snapTimer)});
+  doc.addEventListener('compositionend',()=>{docComposing=false;changed()});
+  doc.addEventListener('input',event=>{if(!docComposing&&!event.isComposing)changed()});
   doc.addEventListener('keydown',onKey);
   doc.addEventListener('paste',onPaste);
   doc.addEventListener('submit',event=>event.preventDefault(),true);
@@ -328,9 +507,10 @@ function snapshot(){
   cursor=stack.length-1;
 }
 function changed(){
+  if(docComposing)return;
   dirty=true;refreshState();
   clearTimeout(snapTimer);
-  snapTimer=setTimeout(()=>{snapshot();dirty=bodyKey()!==savedKey;refreshState()},400);
+  snapTimer=setTimeout(()=>{if(docComposing)return;snapshot();dirty=bodyKey()!==savedKey;refreshState()},400);
 }
 function commit(){clearTimeout(snapTimer);snapshot();dirty=bodyKey()!==savedKey;refreshState();applyNoteMarks()}
 function travel(step){
@@ -376,9 +556,9 @@ async function save(){
   }finally{saving=false;refreshState()}
 }
 function showConflict(message){
-  const box=$('notice');box.hidden=false;box.dataset.tone='error';box.replaceChildren(el('span',message+' '));
-  const copy=el('button','复制我的版本');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(serialize());copy.textContent='已复制'}catch(_){copy.textContent='复制失败'}});
-  const reload=el('button','放弃我的修改并重新载入');reload.addEventListener('click',()=>{dirty=false;load()});
+  const box=$('notice');box.hidden=false;box.dataset.tone='error';box.setAttribute('role','alert');box.replaceChildren(el('span',message+' '));
+  const copy=el('button','复制我的版本');copy.type='button';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(serialize());copy.textContent='已复制'}catch(_){copy.textContent='复制失败'}});
+  const reload=el('button','放弃我的修改并重新载入');reload.type='button';reload.addEventListener('click',()=>{dirty=false;load()});
   box.append(copy,' ',reload);
 }
 
@@ -424,7 +604,7 @@ function showElement(){
   $('elementName').textContent=(TAG_NAMES[selected.localName]||'元素')+' · '+describe(selected);
   const crumbs=[];
   for(let node=selected;node&&node!==doc.documentElement;node=node.parentElement)crumbs.unshift(node);
-  $('crumbs').replaceChildren(...crumbs.slice(-6).map(node=>{const b=el('button',describe(node));b.addEventListener('click',()=>select(node));b.setAttribute('aria-current',String(node===selected));return b}));
+  $('crumbs').replaceChildren(...crumbs.slice(-6).map(node=>{const b=el('button',describe(node));b.type='button';b.addEventListener('click',()=>select(node));b.setAttribute('aria-current',String(node===selected));return b}));
   const isBody=selected===doc.body;
   for(const id of ['moveUp','moveDown','duplicate','remove'])$(id).disabled=isBody||!info.editable||locked;
   $('selectParent').disabled=isBody;
@@ -502,15 +682,34 @@ function restoreRange(){
   $('frame').contentWindow.focus();
   if(savedRange){const s=doc.getSelection();s.removeAllRanges();s.addRange(savedRange)}
 }
-function exec(command,value){
+function openLinkModal(){
+  $('linkUrl').value='https://';
+  $('linkError').hidden=true;
+  $('linkError').textContent='';
+  $('linkDialog').showModal();
+  $('linkUrl').focus();
+  $('linkUrl').select();
+}
+function submitLinkModal(){
+  const check=validateSafeLinkUrl($('linkUrl').value);
+  if(!check.ok){
+    $('linkError').textContent=check.error;
+    $('linkError').hidden=false;
+    $('linkUrl').focus();
+    return;
+  }
+  $('linkDialog').close();
   if(!doc||mode!=='text'||locked)return;
   restoreRange();
   doc.execCommand('styleWithCSS',false,true);
-  if(command==='createLink'){
-    const url=prompt('链接地址','https://');
-    if(!url)return;
-    restoreRange();value=url;
-  }
+  doc.execCommand('createLink',false,check.url);
+  changed();
+}
+function exec(command,value){
+  if(!doc||mode!=='text'||locked)return;
+  if(command==='createLink'){openLinkModal();return}
+  restoreRange();
+  doc.execCommand('styleWithCSS',false,true);
   doc.execCommand(command,false,value);
   changed();
 }
@@ -520,6 +719,7 @@ function onPaste(event){
   doc.execCommand('insertText',false,(event.clipboardData||new DataTransfer()).getData('text/plain'));
 }
 function onKey(event){
+  if(docComposing||event.isComposing||event.keyCode===229)return;
   const meta=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(meta&&key==='s'){event.preventDefault();save()}
   else if(meta&&key==='z'){event.preventDefault();travel(event.shiftKey?1:-1)}
@@ -568,17 +768,23 @@ async function loadNotes(){
 }
 function saveNotes(){
   clearTimeout(noteTimer);
-  noteTimer=setTimeout(()=>flushNotes().catch(()=>{}),500);
+  pendingNoteSave=true;
+  noteTimer=setTimeout(()=>{noteTimer=null;flushNotes().catch(()=>{})},500);
 }
 // Resolves only after the server stored the notes; callers that depend on them (Codex start) see failures.
 function flushNotes(){
-  clearTimeout(noteTimer);
+  clearTimeout(noteTimer);noteTimer=null;
+  pendingNoteSave=true;
+  notesInFlight++;
   let revs;
   const run=notesSaving.then(()=>{revs=new Map(notes.map(n=>[n.id,n.rev||0]));return api('annotations',{id:pageId,annotations:notes})}).then(result=>{
     // The server owns job-related status ("sent"/"done" set by Codex jobs); adopt it unless the user changed it meanwhile.
-    let changed=false;
-    for(const row of result.annotations){const note=notes.find(n=>n.id===row.id);if(note&&note.status!==row.status&&(note.rev||0)===revs.get(row.id)){note.status=row.status;changed=true}}
-    if(changed){renderNotes();applyNoteMarks()}
+    let changedStatus=false;
+    for(const row of result.annotations){const note=notes.find(n=>n.id===row.id);if(note&&note.status!==row.status&&(note.rev||0)===revs.get(row.id)){note.status=row.status;changedStatus=true}}
+    if(changedStatus){renderNotes();applyNoteMarks()}
+  }).finally(()=>{
+    notesInFlight=Math.max(0,notesInFlight-1);
+    if(notesInFlight===0&&!noteTimer)pendingNoteSave=false;
   });
   notesSaving=run.catch(error=>notify('标注保存失败：'+error.message,'error'));
   return run;
@@ -617,9 +823,9 @@ function renderNotes(){
     ask.setAttribute('aria-label','标注 '+(index+1)+' 的修改要求');
     ask.addEventListener('input',()=>{note.instruction=ask.value;saveNotes()});
     const actions=el('div',undefined,'row-actions');
-    const locate=el('button','定位');locate.addEventListener('click',()=>{activeNote=note.id;const node=findNote(note);if(node){node.scrollIntoView({block:'center',behavior:'smooth'});select(node);showTab('notes')}renderNotes()});
-    const done=el('button',note.status==='done'?'重新打开':'标为完成');done.addEventListener('click',()=>{note.status=note.status==='done'?'open':'done';note.rev=(note.rev||0)+1;if(note.status==='open')picked.add(note.id);else picked.delete(note.id);saveNotes();renderNotes();applyNoteMarks()});
-    const remove=el('button','删除','danger');remove.addEventListener('click',()=>{notes=notes.filter(n=>n!==note);picked.delete(note.id);saveNotes();renderNotes();applyNoteMarks()});
+    const locate=el('button','定位');locate.type='button';locate.addEventListener('click',()=>{activeNote=note.id;const node=findNote(note);if(node){node.scrollIntoView({block:'center',behavior:prefersReducedMotion()?'auto':'smooth'});select(node);showTab('notes')}renderNotes()});
+    const done=el('button',note.status==='done'?'重新打开':'标为完成');done.type='button';done.addEventListener('click',()=>{note.status=note.status==='done'?'open':'done';note.rev=(note.rev||0)+1;if(note.status==='open')picked.add(note.id);else picked.delete(note.id);saveNotes();renderNotes();applyNoteMarks()});
+    const remove=el('button','删除','danger');remove.type='button';remove.addEventListener('click',()=>{notes=notes.filter(n=>n!==note);picked.delete(note.id);saveNotes();renderNotes();applyNoteMarks()});
     done.disabled=remove.disabled=ask.disabled=kind.disabled=note.status==='sent';
     if(note.status==='sent')ask.title='Codex 正在处理这条标注，完成后才能修改';
     actions.append(locate,done,remove);
@@ -638,7 +844,8 @@ async function replaceImage(file){
   uploading++;
   try{
     notify('正在上传图片…');
-    const result=await api('upload',{id:pageId,name:file.name,data});
+    const caption=node.getAttribute('alt')||'';
+    const result=await api('upload',{id:pageId,name:file.name,data,caption});
     // The page may have been locked (Codex) or reloaded while uploading; never touch it then.
     if(locked||!frameReady||!node.isConnected||node.ownerDocument!==doc||doc!==$('frame').contentDocument){notify('图片已上传到资源文件夹，但页面已锁定或重新载入，没有替换。请稍后重新换图。','error');return}
     node.setAttribute('src',result.src);node.removeAttribute('srcset');
@@ -665,7 +872,7 @@ async function runCodex(){
     lockUi('正在交给 Codex…');
     let result;
     try{result=await api('codex',{id:pageId,instruction,annotations:ids,digest})}catch(error){lockUi('');throw error}
-    job=result.job;$('codexAsk').value='';
+    job=result.job;pollFailures=0;$('codexAsk').value='';
     notify('已交给 Codex。它在副本上修改，完成后会自动写回并刷新这里。','ok');
     await loadNotes();showJob();poll();
   }catch(error){notify('没能开始：'+error.message,'error')}
@@ -690,15 +897,27 @@ function showJob(){
   $('jobLog').textContent=job.log||'';
   $('jobCancel').hidden=!running;
   $('jobUndo').hidden=!(job.status==='applied'&&job.version);
+  const canDiff=(job.status==='applied'&&job.version)||job.status==='conflict';
+  $('jobDiffBox').hidden=!canDiff;
+  if(canDiff){
+    api('diff',{id:pageId,job:job.id},true).then(d=>renderDiff($('jobDiff'),d)).catch(()=>{$('jobDiffBox').hidden=true});
+  }
   lockUi(running?'Codex 正在修改这个页面…完成后自动刷新。期间页面只读，标注和版本仍可查看。':'');
   if(running)showTab('codex',true);
 }
 function poll(){
   clearTimeout(pollTimer);
   if(!job||FINAL.has(job.status))return;
+  if(typeof navigator!=='undefined'&&navigator.onLine===false){
+    setOfflineBanner(true,'当前已离线，任务状态轮询已暂停。恢复网络后点「重新连接」。');
+    return;
+  }
+  const delay=pollFailures===0?1500:Math.min(30000,1500*Math.pow(2,pollFailures));
   pollTimer=setTimeout(async()=>{
     try{
       job=(await api('job',{job:job.id},true)).job;
+      pollFailures=0;
+      setOfflineBanner(false);
       showJob();
       if(FINAL.has(job.status)){
         loadJobs();
@@ -706,9 +925,18 @@ function poll(){
         else{loadNotes();notify((STATUS[job.status]||job.status)+'：'+(job.error||''),job.status==='nochange'?'':'error')}
         return;
       }
-    }catch(error){notify('读取任务状态失败：'+error.message,'error')}
-    poll();
-  },1500);
+      poll();
+    }catch(error){
+      pollFailures++;
+      if(pollFailures>=MAX_POLL_FAILURES){
+        setOfflineBanner(true,'连续 '+pollFailures+' 次无法获取任务状态，已暂停轮询。请检查管理器是否运行后点「重新连接」。');
+        notify('读取任务状态失败：'+error.message,'error');
+        return;
+      }
+      notify('读取任务状态失败（将在 '+Math.round(Math.min(30000,1500*Math.pow(2,pollFailures))/1000)+' 秒后重试）：'+error.message,'error');
+      poll();
+    }
+  },delay);
 }
 async function loadJobs(){
   let rows=[];
@@ -734,10 +962,17 @@ async function loadVersions(){
   list.replaceChildren(...rows.map(row=>{
     const item=el('div',undefined,'version'),text=el('div');
     text.append(el('p',timeText(row.time)+' · '+row.label),el('p',(row.note?row.note+' · ':'')+sizeText(row.size),'hint'));
-    const restore=el('button','恢复');
+    const restore=el('button','恢复');restore.type='button';
     restore.disabled=!info||!info.editable||locked;
     restore.addEventListener('click',async()=>{
-      if(!confirm((dirty?'当前有未保存的修改，恢复后会丢失。\n':'')+'把页面恢复到 '+timeText(row.time)+' 的备份？（当前内容会先备份）'))return;
+      const msg=(dirty?'当前有未保存的修改，恢复后会丢失。\n':'')+'把页面恢复到 '+timeText(row.time)+' 的备份？（当前内容会先备份）';
+      const accepted=await openConfirm({
+        title:'确认恢复版本',
+        message:msg,
+        okLabel:'确认恢复',
+        diffPromise:api('diff',{id:pageId,version:row.name},true),
+      });
+      if(!accepted)return;
       try{await api('restore',{id:pageId,version:row.name,digest});dirty=false;notify('已恢复，恢复前的内容也已备份。','ok');load()}
       catch(error){notify('恢复失败：'+error.message,'error')}
     });
@@ -745,14 +980,59 @@ async function loadVersions(){
   }));
 }
 
-/* ---------- tabs and wiring ---------- */
-function showTab(name,quiet){
-  for(const tab of document.querySelectorAll('[data-tab]'))tab.setAttribute('aria-selected',String(tab.dataset.tab===name));
+/* ---------- tabs (WAI-ARIA roving tabindex + ArrowLeft/Right/Home/End) ---------- */
+const tabButtons=[...document.querySelectorAll('[data-tab]')];
+function showTab(name,quiet,focusTab=false){
+  for(const tab of tabButtons){
+    const active=tab.dataset.tab===name;
+    tab.setAttribute('aria-selected',String(active));
+    tab.setAttribute('tabindex',active?'0':'-1');
+    if(active&&focusTab)tab.focus();
+  }
   for(const panel of document.querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==name;
   if(name==='notes'&&!quiet)renderNotes();
 }
-document.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>showTab(tab.dataset.tab)));
+tabButtons.forEach((tab,idx)=>{
+  tab.addEventListener('click',()=>showTab(tab.dataset.tab));
+  tab.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229)return;
+    let next=-1;
+    if(event.key==='ArrowRight')next=(idx+1)%tabButtons.length;
+    else if(event.key==='ArrowLeft')next=(idx-1+tabButtons.length)%tabButtons.length;
+    else if(event.key==='Home')next=0;
+    else if(event.key==='End')next=tabButtons.length-1;
+    if(next!==-1){event.preventDefault();showTab(tabButtons[next].dataset.tab,false,true)}
+  });
+});
+
+function applyLocale(){
+  document.documentElement.lang=lang==='en'?'en':'zh-CN';
+  $('langToggle').textContent=lang==='en'?'中文':'EN';
+  $('backLink').textContent=lang==='en'?'← Library':'← 资料库';
+  $('modeText').textContent=lang==='en'?'Edit text':'改文字';
+  $('modeSelect').textContent=lang==='en'?'Select element':'选元素';
+  $('annotate').textContent=lang==='en'?'+ Note':'＋ 标注';
+  $('openBrowser').textContent=lang==='en'?'Open in browser':'浏览器打开';
+  $('save').textContent=lang==='en'?'Save':'保存';
+  $('toggleFormatBar').textContent=lang==='en'?'Format':'格式';
+  $('reconnectBtn').textContent=lang==='en'?'Reconnect':'重新连接';
+  $('permissionReload').textContent=lang==='en'?'Reload':'重新加载';
+}
+
+/* ---------- wiring ---------- */
 document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>setMode(button.dataset.mode)));
+$('langToggle').addEventListener('click',()=>{lang=lang==='zh'?'en':'zh';try{localStorage.setItem('html-library-lang',lang)}catch{}applyLocale()});
+$('toggleFormatBar').addEventListener('click',()=>{const collapsed=$('formatBar').classList.toggle('collapsed');$('toggleFormatBar').setAttribute('aria-expanded',String(!collapsed))});
+$('reconnectBtn').addEventListener('click',()=>{pollFailures=0;setOfflineBanner(false);if(job&&!FINAL.has(job.status))poll();else load()});
+$('permissionReload').addEventListener('click',()=>location.reload());
+window.addEventListener('online',()=>{setOfflineBanner(false);if(job&&!FINAL.has(job.status)){pollFailures=0;poll()}});
+window.addEventListener('offline',()=>{clearTimeout(pollTimer);setOfflineBanner(true,'当前已离线，无法连接本机管理器。恢复网络后点「重新连接」。')});
+$('linkCancel').addEventListener('click',()=>$('linkDialog').close());
+$('linkConfirm').addEventListener('click',submitLinkModal);
+$('linkUrl').addEventListener('keydown',event=>{if(event.isComposing||event.keyCode===229)return;if(event.key==='Enter'){event.preventDefault();submitLinkModal()}});
+$('confirmCancel').addEventListener('click',()=>closeConfirm(false));
+$('confirmOk').addEventListener('click',()=>closeConfirm(true));
+$('confirmDialog').addEventListener('cancel',event=>{event.preventDefault();closeConfirm(false)});
 $('formatBar').addEventListener('mousedown',event=>{if(event.target.closest('button'))event.preventDefault()});
 $('formatBar').querySelectorAll('[data-cmd]').forEach(button=>button.addEventListener('click',()=>exec(button.dataset.cmd)));
 $('formatBar').querySelectorAll('[data-block]').forEach(button=>button.addEventListener('click',()=>exec('formatBlock','<'+button.dataset.block+'>')));
@@ -786,15 +1066,27 @@ $('codexRun').addEventListener('click',runCodex);
 $('codexNotes').addEventListener('change',updatePicked);
 $('jobCancel').addEventListener('click',async()=>{if(!job)return;try{await api('cancel',{job:job.id});job=(await api('job',{job:job.id},true)).job;showJob();loadJobs();loadNotes()}catch(error){notify(error.message,'error')}});
 $('jobUndo').addEventListener('click',async()=>{
-  if(!job||!confirm('撤销 Codex 这次的页面修改？（当前内容会先备份）'))return;
-  if(dirty&&!confirm('当前还有未保存的手动修改，撤销后会丢失。继续？'))return;
+  if(!job)return;
+  const msg=(dirty?'当前还有未保存的手动修改，撤销后会丢失。\n':'')+'撤销 Codex 这次的页面修改？（当前内容会先备份）';
+  const accepted=await openConfirm({
+    title:'确认撤销 Codex 修改',
+    message:msg,
+    okLabel:'确认撤销',
+    diffPromise:api('diff',{id:pageId,job:job.id},true),
+  });
+  if(!accepted)return;
   try{await api('undo',{job:job.id,digest});job=(await api('job',{job:job.id},true)).job;showJob();dirty=false;notify('已撤销 Codex 的修改。','ok');load()}
   catch(error){notify('撤销失败：'+error.message,'error')}
 });
-document.addEventListener('keydown',event=>{if(event.target.closest&&event.target.closest('input,textarea,select')&&!((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'))return;onKey(event)});
-window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=''}});
+document.addEventListener('keydown',event=>{
+  if(event.isComposing||event.keyCode===229)return;
+  if(event.target.closest&&event.target.closest('input,textarea,select')&&!((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'))return;
+  onKey(event);
+});
+window.addEventListener('beforeunload',event=>{if(dirty||uploading>0||saving||pendingNoteSave){event.preventDefault();event.returnValue=''}});
 buildStyleFields();
-if(pageId)load();else{notify('缺少页面编号，请从资料库点「编辑」进入。','error');setStatus('无法载入','error')}
+applyLocale();
+if(pageId)load();else{$('stage').setAttribute('aria-busy','false');$('loadingSkeleton').hidden=true;notify('缺少页面编号，请从资料库点「编辑」进入。','error');setStatus('无法载入','error')}
 </script>
 </body>
 </html>

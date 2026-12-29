@@ -169,11 +169,23 @@ class LibraryTests(unittest.TestCase):
 
     def test_dataless_source_is_not_opened(self):
         path = self.write('云端报告.html', 'original')
-        fake = type('Flags', (), {'st_flags': stat.SF_DATALESS})()
-        with patch('library.allowed_path', return_value=True), patch.object(Path, 'stat', return_value=fake), patch('library.os.open') as opened:
-            with self.assertRaisesRegex(OSError, '未下载正文'):
-                extract(path)
-            opened.assert_not_called()
+        fake = type('Flags', (), {'st_mode': stat.S_IFREG | 0o644, 'st_flags': getattr(stat, 'SF_DATALESS', 0x40000000)})()
+        with patch('library.allowed_path', return_value=True), patch.object(Path, 'lstat', return_value=fake), patch('library.os.open') as opened:
+            if hasattr(stat, 'SF_DATALESS'):
+                with self.assertRaisesRegex(OSError, '未下载正文'):
+                    extract(path)
+                opened.assert_not_called()
+
+    def test_extract_and_filename_record_reject_symlinks_via_lstat(self):
+        from library import filename_record
+        real = self.write('real.html', '<title>Real</title>')
+        link = self.root / 'link.html'
+        link.symlink_to(real)
+        with patch('library.allowed_path', return_value=True):
+            with self.assertRaises(ValueError):
+                extract(link)
+            with self.assertRaises(ValueError):
+                filename_record(link)
 
     def test_root_permission_error_marks_unavailable(self):
         def denied(root, **kwargs):

@@ -46,4 +46,25 @@ class PortableTests(unittest.TestCase):
             self.assertEqual(catalog.view({'q':['fts']})['total'], 0)
             self.assertEqual(catalog.view({'q':['替换后的索引']})['total'], 1)
 
+    def test_shareable_render_export_redacts_paths_and_keeps_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / 'source'
+            root.mkdir()
+            (root / 'guide.html').write_text('<title>创作者指南</title><p>可分享检索测试</p>')
+            catalog = Catalog(Path(directory) / 'state', [root])
+            catalog.refresh(asynchronous=False)
+            data = {'records': list(catalog.records.values()), 'report': catalog.report}
+            page = render_export(data, shareable=True)
+            self.assertNotIn('file://', page)
+            self.assertNotIn(str(root), page)
+            self.assertNotIn('nonce="__NONCE__"', page)
+            payload = re.search(r'<script id="snapshot" type="application/json">(.*?)</script>', page, re.S).group(1)
+            parsed = json.loads(payload)
+            self.assertTrue(parsed['shareable'])
+            rec = parsed['records'][0]
+            self.assertNotIn('path', rec)
+            self.assertNotIn('uri', rec)
+            self.assertEqual(rec['root'], 'source')
+            self.assertIn('可分享检索测试', rec['text'])
+
 if __name__ == '__main__': unittest.main()
