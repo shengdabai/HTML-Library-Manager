@@ -14,8 +14,8 @@ jobs:
         python-version: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Run Python unit tests
@@ -28,7 +28,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           python3 -B manager.py --help
-          tmp="$(mktemp -d)"
+          tmp="$(python3 -B -c 'import pathlib, tempfile; print(pathlib.Path(tempfile.mkdtemp()).resolve())')"
           mkdir -p "$tmp/src"
           printf '<!doctype html><title>CI Smoke</title><p>Hello</p>' > "$tmp/src/demo.html"
           python3 -B manager.py export --root "$tmp/src" --state-dir "$tmp/state" --out "$tmp/shareable.html" --shareable
