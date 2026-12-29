@@ -511,6 +511,10 @@ class Editor:
         # Fail-closed moderation on filename & caption before writing anything to disk.
         self.moderation.check_text(clip(name, 200), context='input')
         self.moderation.check_text(clip(caption, 2000), context='input')
+        raw_name = clip(name, 200)
+        name_ext = Path(raw_name).suffix.lower() if raw_name else ''
+        if name_ext and name_ext not in ALLOWED_RASTER_EXTS:
+            raise ValueError('不允许上传非栅格图片扩展名（已拒绝 SVG/HTML 等文件），仅支持 PNG、JPEG、GIF、WebP')
         if not isinstance(data64, str):
             raise ValueError('图片数据缺失')
         try:

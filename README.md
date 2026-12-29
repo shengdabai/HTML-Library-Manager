@@ -83,7 +83,7 @@ node test_mobile.mjs
 
 ## Pro Kit & Contact / 创作者进阶与联系
 
-HTML Library Manager is 100% open-source under the MIT License and works completely offline. For curated HTML report templates, creator publishing workflows, and pure-digital companion packs, visit the Z-Turns / Waffo Pro Kit at [zturnsgo.com](https://zturnsgo.com) or reach out via [tony@zturnsgo.com](mailto:tony@zturnsgo.com).
+HTML Library Manager is 100% open-source under the MIT License and works completely offline. For curated HTML report templates, creator publishing workflows, and pure-digital companion packs, visit the Z-Turns Pro Kit at [zturnsgo.com](https://zturnsgo.com) or reach out via [tony@zturnsgo.com](mailto:tony@zturnsgo.com).
 
 ## License
 

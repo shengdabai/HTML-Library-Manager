@@ -393,9 +393,15 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('核心需求研究', content)
 
     def test_post_rejects_byok_fields_and_deep_nesting(self):
-        for field in ('apiKey', 'baseUrl', 'proxyUrl', 'customUrl', 'endpoint'):
+        for field in ('apiKey', 'baseUrl', 'proxyUrl', 'customUrl', 'endpoint',
+                      'api_host', 'claude_api_token', 'llm_endpoint', 'api_secret',
+                      'aiEndpoint', 'llmBase', 'openaiApiKey2', 'proxy_url'):
             status, payload = self.request('POST', '/api/favorite', {'id': self.identifier(), field: 'https://evil.example'})
             self.assertEqual(status, 422, (field, payload))
+        for secret in ('sk-proj-abc1234567890', 'sk-ant-api03-abcdef1234', 'sk-1234567890abcdef',
+                       'AIzaSyDaB1c2D3e4F5g6H7i8J9k0', 'gho_1234567890abcdef', 'github_pat_11ABCDEF1234567890'):
+            status, payload = self.request('POST', '/api/favorite', {'id': self.identifier(), 'note': secret})
+            self.assertEqual(status, 422, (secret, payload))
         nested = {'id': self.identifier()}
         cur = nested
         for _ in range(11):

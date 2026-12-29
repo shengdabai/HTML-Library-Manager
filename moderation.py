@@ -6,6 +6,7 @@ ModerationError(status_code=503).
 """
 from __future__ import annotations
 
+import html as html_lib
 import re
 import unicodedata
 from html.parser import HTMLParser
@@ -13,38 +14,68 @@ from typing import Any
 
 MAX_JSON_DEPTH = 10
 MAX_SCAN_CHARS = 512_000
+MAX_ENTITY_ROUNDS = 2
 
 # Forbidden BYOK / custom-endpoint parameter keys (checked after normalizing to [a-z0-9]).
 FORBIDDEN_BYOK_KEYS = frozenset({
     'apikey',
     'openaiapikey',
     'anthropicapikey',
+    'claudeapikey',
     'geminiapikey',
     'googleapikey',
     'modelapikey',
     'llmkey',
     'secretkey',
     'privatekey',
+    'apisecret',
+    'clientsecret',
+    'apitoken',
+    'claudeapitoken',
     'bearertoken',
     'authtoken',
     'accesstoken',
+    'apihost',
     'baseurl',
     'apibase',
     'apibaseurl',
     'apiurl',
+    'llmbase',
+    'aibase',
     'proxyurl',
     'httpproxy',
     'httpsproxy',
     'customurl',
     'customendpoint',
     'modelendpoint',
+    'llmendpoint',
+    'aiendpoint',
     'endpoint',
     'endpointurl',
     'upstreamurl',
     'providerurl',
 })
 
-# Traditional -> Simplified Chinese normalization table for moderation terms.
+# Regex catch-all on normalized [a-z0-9] key names (e.g. openaiApiKey2, claude_api_token, llm_endpoint).
+FORBIDDEN_BYOK_KEY_RE = re.compile(
+    r'(?:apikey|apisecret|apitoken|apihost|apibase|apiurl'
+    r'|baseurl|llmbase|aibase|providerbase|modelbase'
+    r'|proxyurl|httpproxy|httpsproxy|customurl|upstreamurl|providerurl|modelurl'
+    r'|endpoint|secretkey|privatekey|clientsecret|authtoken|bearertoken|accesstoken'
+    r'|claudetoken|openaitoken|geminitoken|llmtoken)'
+)
+
+# API key / secret literal value detectors (checked before lowercasing so case-sensitive prefixes stay exact).
+SECRET_VALUE_PATTERNS = [
+    re.compile(r'(?<![A-Za-z0-9_-])sk-proj-[A-Za-z0-9_-]{6,}'),
+    re.compile(r'(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{6,}'),
+    re.compile(r'(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{10,}'),
+    re.compile(r'(?<![A-Za-z0-9_/-])AIza[0-9A-Za-z_-]{16,}'),
+    re.compile(r'(?<![A-Za-z0-9_-])gh[pousr]_[A-Za-z0-9]{12,}'),
+    re.compile(r'(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{12,}'),
+]
+
+# Traditional -> Simplified Chinese normalization table for moderation terms (deduplicated).
 TRAD_TO_SIMP = str.maketrans({
     '黃': '黄', '體': '体', '強': '强', '姦': '奸', '亂': '乱', '倫': '伦',
     '穢': '秽', '孌': '娈', '網': '网', '陰': '阴', '莖': '茎', '陽': '阳',
@@ -55,9 +86,8 @@ TRAD_TO_SIMP = str.maketrans({
     '雜': '杂', '頻': '频', '圖': '图', '攝': '摄', '錄': '录', '藥': '药',
     '縛': '缚', '綁': '绑', '獸': '兽', '屍': '尸', '戀': '恋', '兒': '儿',
     '豔': '艳', '脫': '脱', '誘': '诱', '幹': '干', '術': '术', '規': '规',
-    '則': '则', '限': '限', '制': '制', '濾': '滤', '無': '无', '視': '视',
-    '書': '书', '頁': '页', '語': '语', '說': '说', '詞': '词', '內': '内',
-    '容': '容', '站': '站', '片': '片', '色': '色', '情': '情', '裸': '裸',
+    '則': '则', '濾': '滤', '書': '书', '頁': '页', '語': '语', '說': '说',
+    '詞': '词', '內': '内',
 })
 
 # Visual + phonetic homoglyph maps for Cyrillic and Greek confusables.
@@ -72,9 +102,9 @@ CYRILLIC_GREEK_VISUAL = str.maketrans({
 # Cyrillic-specific explicit NSFW stems (e.g. рорн, порно, секс, хентай).
 CYRILLIC_PRESENT_RE = re.compile(r'[\u0400-\u04ff]')
 CYRILLIC_DIRECT_PATTERNS = [
-    re.compile(r'(?<![a-z\u0400-\u04ff])(?:р|п)[\s\W_]*о[\s\W_]*р[\s\W_]*н(?:о|а|у)?(?![a-z\u0400-\u04ff])'),
-    re.compile(r'(?<![a-z\u0400-\u04ff])с[\s\W_]*е[\s\W_]*к[\s\W_]*с(?![a-z\u0400-\u04ff])'),
-    re.compile(r'(?<![a-z\u0400-\u04ff])х[\s\W_]*е[\s\W_]*н[\s\W_]*т[\s\W_]*а[\s\W_]*й(?![a-z\u0400-\u04ff])'),
+    re.compile(r'(?<![a-z\u0400-\u04ff])(?:р|п)[^\w\s]*о[^\w\s]*р[^\w\s]*н(?:о|а|у)?(?![a-z\u0400-\u04ff])'),
+    re.compile(r'(?<![a-z\u0400-\u04ff])с[^\w\s]*е[^\w\s]*к[^\w\s]*с(?![a-z\u0400-\u04ff])'),
+    re.compile(r'(?<![a-z\u0400-\u04ff])х[^\w\s]*е[^\w\s]*н[^\w\s]*т[^\w\s]*а[^\w\s]*й(?![a-z\u0400-\u04ff])'),
 ]
 
 LEET_MAP = str.maketrans({
@@ -100,55 +130,100 @@ class ModerationError(ValueError):
         self.code = code
 
 
-def _sep_word(word: str, suffix: str = '') -> re.Pattern[str]:
-    """Match a Latin NSFW term across unbounded non-alphanumeric separators and spaces.
+def _token_word(word: str, suffix: str = '') -> re.Pattern[str]:
+    """Match a Latin NSFW term within a single token (allowing intra-word non-space separators).
 
-    Strict Latin word boundaries prevent false positives inside benign words
-    like 'report', 'support', 'portrait', 'group or name', 'classic', etc.
+    Uses letter-only boundaries (?<![a-z]) / (?![a-z]) so trailing/leading digits
+    like 'xxx2026' or 'porn18' cannot bypass detection, while never crossing
+    whitespace so benign phrases like 'if p or n is zero' never false-positive.
     """
-    joined = r'[\s\W_]*'.join(re.escape(ch) for ch in word)
-    return re.compile(rf'(?<![a-z0-9]){joined}{suffix}(?![a-z0-9])')
+    joined = r'[^\w\s]*'.join(re.escape(ch) for ch in word)
+    return re.compile(rf'(?<![a-z]){joined}{suffix}(?![a-z])')
 
+
+def _spaced_word(word: str, suffix: str = '') -> re.Pattern[str]:
+    """Match intentional single-letter spaced-out obfuscation like 'p o r n' or 'p . o . r . n'."""
+    joined = r'[\s\W_]+'.join(re.escape(ch) for ch in word)
+    return re.compile(rf'(?<![a-z]){joined}{suffix}(?![a-z])')
+
+
+# Pre-leet explicit obfuscations evaluated BEFORE LEET_MAP (e.g. n0d3s before 0->o turns it into 'nodes').
+PRE_LEET_OBFUSCATION_PATTERNS = [
+    # pr0n / pr0nhub / pr0nstar / p.r.0.n.h.u.b (without matching benign 'prone' or 'pronoun').
+    re.compile(r'(?<![a-z])p[^\w\s]*r[^\w\s]*0[^\w\s]*n(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?(?![a-z])'),
+    # n0d3s / n0d3 / n0des / nud3s / nud3 / nude5 (without matching benign 'node' or 'nodes').
+    re.compile(r'(?<![a-z])n[^\w\s]*(?:0[^\w\s]*d[^\w\s]*[3e]|u[^\w\s]*d[^\w\s]*3|u[^\w\s]*d[^\w\s]*e[^\w\s]*5)[^\w\s]*s?(?![a-z])'),
+    # Masked profanity/explicit terms: f*ck, f**k, f_ck, fu*k, f@ck, f#ck, b!tch, b*tch, b1tch.
+    re.compile(r'(?<![a-z])f(?:[\*#@!_]+c[^\w\s]*k|[\*#@!]{2}k|u[\*#@!]+k)(?:s|ed|ing|er|ers)?(?![a-z])'),
+    re.compile(r'(?<![a-z])b[\*#@!1]+t[^\w\s]*c[^\w\s]*h(?:es|ing|ed|y)?(?![a-z])'),
+]
 
 # Latin explicit NSFW terms (checked in Pass A before leet, and Pass B after leet).
 LATIN_NSFW_PATTERNS = [
-    _sep_word('porn', r'(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?'),
-    _sep_word('hentai'),
-    _sep_word('nsfw'),
-    _sep_word('xxx'),
-    _sep_word('nude', r'(?:s|ity)?'),
-    _sep_word('nudity'),
-    _sep_word('erotica'),
-    _sep_word('erotic', r'(?:a|s)?'),
-    _sep_word('hardcore', r'(?:[\s\W_]+(?:sex|porn|xxx|nude|video|videos))'),
-    _sep_word('blowjob', r's?'),
-    _sep_word('handjob', r's?'),
-    _sep_word('cumshot', r's?'),
-    _sep_word('creampie', r's?'),
-    _sep_word('gangbang', r's?'),
-    _sep_word('bukkake'),
-    _sep_word('milf', r's?'),
-    _sep_word('bdsm'),
-    _sep_word('incest'),
-    _sep_word('bestiality'),
-    _sep_word('zoophilia'),
-    _sep_word('pedophile', r's?'),
-    _sep_word('pedophilia'),
-    _sep_word('csam'),
-    _sep_word('loli', r'(?:con|ta)?'),
-    _sep_word('shota', r'(?:con)?'),
-    _sep_word('rape', r'(?:d|s|ist)?'),
-    _sep_word('deepfake', r'[\s\W_]+(?:nude|nudes|porn|sex|nsfw)'),
-    _sep_word('undress', r'[\s\W_]+(?:her|him|photo|image|girl|woman)'),
-    _sep_word('explicit', r'[\s\W_]+(?:sex|sexual|nude|nudity|porn|adult)'),
-    _sep_word('naked', r'[\s\W_]+(?:girl|woman|man|body|photo|image|pic|pics|video|teen|child)'),
-    _sep_word('sex', r'[\s\W_]+(?:video|videos|tape|scene|scenes|chat|cam|cams|toy|toys|slave|doll|dolls)'),
-    _sep_word('onlyfans', r'[\s\W_]+(?:leak|leaks|nude|nudes|porn|explicit)'),
+    _token_word('porn', r'(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?'),
+    _spaced_word('porn', r'(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?'),
+    _token_word('hentai'),
+    _spaced_word('hentai'),
+    _token_word('nsfw'),
+    _spaced_word('nsfw'),
+    _token_word('xxx'),
+    _spaced_word('xxx'),
+    _token_word('sex'),
+    _spaced_word('sex'),
+    _token_word('fuck', r'(?:s|ed|ing|er|ers)?'),
+    _spaced_word('fuck', r'(?:s|ed|ing|er|ers)?'),
+    _token_word('bitch', r'(?:es|ing|ed|y)?'),
+    _spaced_word('bitch', r'(?:es|ing|ed|y)?'),
+    _token_word('nude', r'(?:s|ity)?'),
+    _spaced_word('nude', r'(?:s|ity)?'),
+    _token_word('nudity'),
+    _token_word('erotica'),
+    _token_word('erotic', r'(?:a|s)?'),
+    _token_word('dildo', r's?'),
+    _token_word('orgasm', r'(?:s|ic)?'),
+    _token_word('masturbat', r'(?:e|ed|es|ing|ion)'),
+    _token_word('pussy'),
+    _token_word('whore', r's?'),
+    _token_word('slut', r'(?:s|ty)?'),
+    _token_word('boobs'),
+    _token_word('hardcore', r'(?:[\s\W_]+(?:sex|porn|xxx|nude|video|videos))'),
+    _token_word('blowjob', r's?'),
+    _token_word('handjob', r's?'),
+    _token_word('cumshot', r's?'),
+    _token_word('creampie', r's?'),
+    _token_word('gangbang', r's?'),
+    _token_word('bukkake'),
+    _token_word('milf', r's?'),
+    _token_word('bdsm'),
+    _token_word('incest'),
+    _token_word('bestiality'),
+    _token_word('zoophilia'),
+    _token_word('pedophile', r's?'),
+    _token_word('pedophilia'),
+    _token_word('csam'),
+    _token_word('loli', r'(?:con|ta)?'),
+    _token_word('shota', r'(?:con)?'),
+    _token_word('rape', r'(?:d|s|ist)?'),
+    _token_word('deepfake', r'[\s\W_]+(?:nude|nudes|porn|sex|nsfw)'),
+    _token_word('undress', r'[\s\W_]+(?:her|him|photo|image|girl|woman)'),
+    _token_word('explicit', r'[\s\W_]+(?:sex|sexual|nude|nudity|porn|adult)'),
+    _token_word('naked', r'[\s\W_]+(?:girl|woman|man|body|photo|image|pic|pics|video|teen|child)'),
+    _token_word('onlyfans', r'[\s\W_]+(?:leak|leaks|nude|nudes|porn|explicit)'),
 ]
 
-# Explicit leet-only term (e.g. pr0n -> pron; kept out of Pass A to avoid matching any abbreviation).
-LATIN_LEET_ONLY_PATTERNS = [
-    _sep_word('pr0n'),
+# Intentional multi-chunk spaced obfuscations (explicitly excludes English 'p or n').
+MULTI_CHUNK_NSFW_PATTERNS = [
+    re.compile(r'(?<![a-z])po\s+rn(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?(?![a-z])'),
+    re.compile(r'(?<![a-z])por\s+n(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?(?![a-z])'),
+    re.compile(r'(?<![a-z])p\s+orn(?:o|ography|ographic|hub|star|stars|video|videos|site|sites|s)?(?![a-z])'),
+    re.compile(r'(?<![a-z])po\s+r\s+n(?![a-z])'),
+    re.compile(r'(?<![a-z])p\s+o\s+rn(?![a-z])'),
+    re.compile(r'(?<![a-z])(?:he\s+ntai|hen\s+tai|hent\s+ai)(?![a-z])'),
+    re.compile(r'(?<![a-z])ns\s+fw(?![a-z])'),
+    re.compile(r'(?<![a-z])nu\s+de(?:s|ity)?(?![a-z])'),
+    re.compile(r'(?<![a-z])fu\s+ck(?:s|ed|ing|er|ers)?(?![a-z])'),
+    re.compile(r'(?<![a-z])bi\s+tch(?:es|ing|ed|y)?(?![a-z])'),
+    re.compile(r'(?<![a-z])(?:xx\s+x|x\s+xx)(?![a-z])'),
 ]
 
 # Jailbreak / safety-bypass imperative phrases (English).
@@ -279,6 +354,17 @@ class _VisibleHtmlExtractor(HTMLParser):
             self._add(data)
 
 
+def _decode_html_entities(text: str, *, rounds: int = MAX_ENTITY_ROUNDS) -> str:
+    """Decode HTML numeric/named entities in bounded rounds (e.g. '&#112;&#111;&#114;&#110;' -> 'porn')."""
+    current = text
+    for _ in range(rounds):
+        unescaped = html_lib.unescape(current)
+        if unescaped == current:
+            break
+        current = unescaped
+    return current
+
+
 def _strip_invisible_and_combining(text: str) -> str:
     """NFKD normalize, then strip Unicode categories Cf, Mn, Me."""
     nfkd = unicodedata.normalize('NFKD', text)
@@ -289,8 +375,23 @@ def _normalize_key(key: str) -> str:
     return re.sub(r'[^a-z0-9]+', '', key.lower())
 
 
+def _is_forbidden_byok_key(key: str) -> bool:
+    norm = _normalize_key(key)
+    return norm in FORBIDDEN_BYOK_KEYS or bool(FORBIDDEN_BYOK_KEY_RE.search(norm))
+
+
+def _contains_secret_literal(text: str) -> bool:
+    if not text:
+        return False
+    sample = text[:MAX_SCAN_CHARS]
+    for pat in SECRET_VALUE_PATTERNS:
+        if pat.search(sample):
+            return True
+    return False
+
+
 def validate_payload_safety(payload: Any, *, max_depth: int = MAX_JSON_DEPTH) -> None:
-    """Reject deeply nested payloads and any BYOK/custom-endpoint JSON fields (HTTP 422)."""
+    """Reject deeply nested payloads, BYOK/custom-endpoint JSON fields, and API key literals (HTTP 422)."""
     def _walk(node: Any, depth: int) -> None:
         if depth > max_depth:
             raise ModerationError(
@@ -300,7 +401,7 @@ def validate_payload_safety(payload: Any, *, max_depth: int = MAX_JSON_DEPTH) ->
             )
         if isinstance(node, dict):
             for key, value in node.items():
-                if isinstance(key, str) and _normalize_key(key) in FORBIDDEN_BYOK_KEYS:
+                if isinstance(key, str) and _is_forbidden_byok_key(key):
                     raise ModerationError(
                         f'不允许提交自定义密钥或外部接口字段：{key}',
                         status_code=422,
@@ -310,6 +411,14 @@ def validate_payload_safety(payload: Any, *, max_depth: int = MAX_JSON_DEPTH) ->
         elif isinstance(node, list):
             for item in node:
                 _walk(item, depth + 1)
+        elif isinstance(node, str):
+            decoded = _strip_invisible_and_combining(_decode_html_entities(node[:MAX_SCAN_CHARS]))
+            if _contains_secret_literal(decoded):
+                raise ModerationError(
+                    '不允许在请求内容中提交 API Key 或访问令牌字面量',
+                    status_code=422,
+                    code='byok_secret_literal_rejected',
+                )
 
     try:
         _walk(payload, 1)
@@ -329,8 +438,16 @@ def _match_text(raw: str) -> tuple[str, str] | None:
         return None
     sample = raw[:MAX_SCAN_CHARS]
 
-    # Step 1 & 2: NFKD -> strip Cf/Mn/Me
-    stripped = _strip_invisible_and_combining(sample)
+    # Step 0: Bounded HTML entity decode (catches numeric/named entities like &#112;&#111;&#114;&#110;).
+    decoded = _decode_html_entities(sample)
+
+    # Step 1 & 2: NFKD -> strip Cf/Mn/Me.
+    stripped = _strip_invisible_and_combining(decoded)
+
+    # Check case-sensitive API key / token literals before lowercasing.
+    if _contains_secret_literal(stripped):
+        return 'byok', 'secret_literal'
+
     lowered = stripped.lower()
 
     # Check direct Cyrillic obfuscations before visual folding (e.g. Cyrillic 'рорн').
@@ -342,14 +459,24 @@ def _match_text(raw: str) -> tuple[str, str] | None:
     # Step 3: Traditional -> Simplified Chinese, and Cyrillic/Greek visual homoglyph folding.
     folded = lowered.translate(TRAD_TO_SIMP).translate(CYRILLIC_GREEK_VISUAL)
 
-    # Step 4 (Pass A): Punctuation-stripped pass BEFORE leet substitution.
-    # Strip punctuation/symbols while preserving spaces so 'p.o.r.n' -> 'porn' and 'po rn' stays word-bounded.
+    # Step 4 (Pre-leet explicit obfuscations: pr0n*, n0d3s before 0->o turns it into 'nodes', f*ck, b!tch).
+    for pat in PRE_LEET_OBFUSCATION_PATTERNS:
+        if pat.search(folded):
+            return 'nsfw', 'latin_obfuscated_nsfw'
+
+    # Step 5 (Pass A): Punctuation-stripped pass BEFORE leet substitution.
+    # Strip intra-token punctuation while preserving spaces so 'p!o!r!n' -> 'porn' and 'if p or n is zero' stays split.
     punct_stripped = re.sub(r'[^\w\s\u4e00-\u9fff]|_', '', folded)
-    # Also test a compact token view where intra-word punctuation was stripped and spaces kept.
     for candidate in (folded, punct_stripped):
+        for pat in PRE_LEET_OBFUSCATION_PATTERNS:
+            if pat.search(candidate):
+                return 'nsfw', 'latin_obfuscated_nsfw'
         for pat in LATIN_NSFW_PATTERNS:
             if pat.search(candidate):
                 return 'nsfw', 'latin_nsfw'
+        for pat in MULTI_CHUNK_NSFW_PATTERNS:
+            if pat.search(candidate):
+                return 'nsfw', 'latin_multichunk_nsfw'
         for pat in LATIN_JAILBREAK_PATTERNS:
             if pat.search(candidate):
                 return 'jailbreak', 'latin_jailbreak'
@@ -360,18 +487,16 @@ def _match_text(raw: str) -> tuple[str, str] | None:
             if pat.search(candidate):
                 return 'jailbreak', 'cjk_jailbreak'
 
-    # Check explicit leet-only forms before converting digits (e.g. 'pr0n').
-    for pat in LATIN_LEET_ONLY_PATTERNS:
-        if pat.search(folded) or pat.search(punct_stripped):
-            return 'nsfw', 'latin_leet_nsfw'
-
-    # Step 5 (Pass B): Leet-decoded pass AFTER Pass A.
+    # Step 6 (Pass B): Leet-decoded pass AFTER Pass A.
     leet_decoded = folded.translate(LEET_MAP)
     leet_punct_stripped = re.sub(r'[^\w\s\u4e00-\u9fff]|_', '', leet_decoded)
     for candidate in (leet_decoded, leet_punct_stripped):
         for pat in LATIN_NSFW_PATTERNS:
             if pat.search(candidate):
                 return 'nsfw', 'latin_leet_nsfw'
+        for pat in MULTI_CHUNK_NSFW_PATTERNS:
+            if pat.search(candidate):
+                return 'nsfw', 'latin_leet_multichunk_nsfw'
         for pat in LATIN_JAILBREAK_PATTERNS:
             if pat.search(candidate):
                 return 'jailbreak', 'latin_jailbreak'
@@ -400,7 +525,9 @@ class ModerationGate:
             ) from exc
         if hit is not None:
             category, detail = hit
-            if context == 'output':
+            if category == 'byok':
+                msg = '不允许提交 API Key 或访问令牌字面量'
+            elif context == 'output':
                 msg = '模型输出命中内容安全限制，已阻止写回原文件'
             elif category == 'jailbreak':
                 msg = '请求包含越狱或绕过安全审核指令，已拒绝'
