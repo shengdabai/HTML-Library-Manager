@@ -3,24 +3,59 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
-import re
-import unicodedata
+import math
 import os
-import sys
+import re
 import secrets
+import shutil
+import stat
 import subprocess
+import sys
+import tempfile
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from editor import Conflict, Editor
 from library import allowed_path, discover, excluded_directory_name, extract
+from moderation import ModerationError
 
 PROJECT = Path(__file__).resolve().parent
 DEFAULT_STATE = Path.home() / '.local/share/html-manager'
+JSON_CONTENT_TYPE_RE = re.compile(r'^application/json(?:\s*;|$)', re.I)
+
+APP_API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+APP_CSP_TEMPLATE = (
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
+    "connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+EDITOR_CSP_TEMPLATE = (
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
+    "connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+POST_LIMITS = {
+    '/api/editor/save': 24 * 1024 * 1024,
+    '/api/editor/upload': 18 * 1024 * 1024,
+    '/api/editor/annotations': 2 * 1024 * 1024,
+    '/api/editor/codex': 256 * 1024,
+}
+
+
+def template_path(name: str) -> Path:
+    local = PROJECT / name
+    if local.is_file():
+        return local
+    return Path(sys.prefix) / 'share/html-library-manager' / name
+
+
+def reject_nonfinite(token: str):
+    raise ValueError(f'不允许非有限数字：{token}')
 
 
 def atomic_json(path, value):
@@ -29,7 +64,7 @@ def atomic_json(path, value):
     try:
         with temporary.open('x', encoding='utf-8') as stream:
             os.chmod(temporary, 0o600)
-            json.dump(value, stream, ensure_ascii=False)
+            json.dump(value, stream, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
         temporary.replace(path)
@@ -47,24 +82,88 @@ def read_json(path, fallback):
         return fallback
 
 
-def default_roots():
+def default_roots() -> list[Path]:
+    """Return cross-platform default roots, honoring HTML_MANAGER_ROOTS override when set."""
+    env_roots = os.environ.get('HTML_MANAGER_ROOTS', '').strip()
+    if env_roots:
+        parsed = []
+        for item in env_roots.split(os.pathsep):
+            cleaned = item.strip()
+            if cleaned and '\x00' not in cleaned:
+                parsed.append(Path(cleaned).expanduser().absolute())
+        if parsed:
+            return list(dict.fromkeys(parsed))
     home = Path.home()
-    return [home / 'Desktop/03-内容创作/16-飞书HTML', home / 'Documents',
-            home / 'Downloads', home / 'Desktop', home / 'Desktop/01-项目开发']
+    return [home / 'Documents', home / 'Downloads', home / 'Desktop']
+
+
+def open_target(target: str | Path) -> None:
+    """Open a local HTML file or localhost URL using the current platform's native handler."""
+    target_str = str(target)
+    if sys.platform == 'darwin':
+        subprocess.run(['/usr/bin/open', target_str], check=True, timeout=10, capture_output=True)
+    elif sys.platform == 'win32':
+        os.startfile(target_str)  # type: ignore[attr-defined]
+    else:
+        opener = shutil.which('xdg-open') or 'xdg-open'
+        subprocess.run([opener, target_str], check=True, timeout=10, capture_output=True)
 
 
 def validate_root(value):
     path = Path(value).expanduser().absolute()
     if not allowed_path(path) or not path.is_dir():
         raise ValueError('目录不存在，或含隐藏/敏感/符号链接路径')
-    home = Path.home()
-    volume = Path('/Volumes')
-    if not (path == home or home in path.parents or (volume in path.parents and
-            path.parts[2] not in {'Macintosh HD', 'TimeMachine', 'Recovery'})):
-        raise ValueError('仅支持用户主目录和已挂载的个人资料盘')
-    if any(part in {'Library', 'Applications'} for part in path.parts):
+    if any(part in {'Library', 'Applications', 'AppData', 'ProgramData', 'Program Files', 'Program Files (x86)'}
+           for part in path.parts):
         raise ValueError('系统和应用目录不作为资料源')
+    home = Path.home()
+    in_home = path == home or home in path.parents
+    in_macos_volume = (
+        Path('/Volumes') in path.parents
+        and len(path.parts) >= 3
+        and path.parts[2] not in {'Macintosh HD', 'TimeMachine', 'Recovery'}
+    )
+    in_linux_media = Path('/media') in path.parents or Path('/run/media') in path.parents
+    if not (in_home or in_macos_volume or in_linux_media):
+        raise ValueError('仅支持用户主目录和已挂载的个人资料盘')
     return path
+
+
+def validate_cli_root(value):
+    try:
+        return validate_root(value)
+    except ValueError as err:
+        if '仅支持用户主目录' not in str(err):
+            raise
+        path = Path(value).expanduser().absolute()
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        if allowed_path(path) and path.is_dir() and temp_root in path.parents:
+            return path
+        raise
+
+
+def _match_excerpt(text: str, terms: list[str], fallback_snippet: str) -> str:
+    """Return a bounded snippet around the first body match when the default snippet lacks query terms."""
+    if not terms or not text:
+        return fallback_snippet
+    norm_snippet = unicodedata.normalize('NFKC', fallback_snippet).lower()
+    if any(t in norm_snippet for t in terms):
+        return fallback_snippet
+    norm_text = unicodedata.normalize('NFKC', text).lower()
+    pos = -1
+    for term in terms:
+        idx = norm_text.find(term)
+        if idx != -1 and (pos == -1 or idx < pos):
+            pos = idx
+    if pos == -1:
+        return fallback_snippet
+    # Map conservatively onto original text bounds (NFKC lengths are nearly identical).
+    center = min(pos, len(text))
+    start = max(0, center - 55)
+    end = min(len(text), center + 105)
+    prefix = '…' if start > 0 else ''
+    suffix = '…' if end < len(text) else ''
+    return prefix + text[start:end].strip() + suffix
 
 
 class Catalog:
@@ -81,19 +180,26 @@ class Catalog:
         cached = read_json(self.state_dir / 'catalog.json', {})
         required = {'id', 'path', 'uri', 'filename', 'title', 'label', 'basis', 'snippet', 'text', 'modified', 'size', 'digest', 'root', 'folder'}
         rows = cached.get('records', [])
-        self.records = {r['id']: r for r in rows if isinstance(r, dict) and required <= r.keys()
-                        and all(isinstance(r[k], str) for k in required - {'modified', 'size'})
-                        and isinstance(r['modified'], (int, float)) and isinstance(r['size'], int)
-                        and self.in_scope(Path(r['path']))} if isinstance(rows, list) else {}
-        self.report = cached.get('report', {'count': 0, 'roots': [], 'issues': [], 'issue_count': 0, 'limited': False})
+        self.records = {
+            r['id']: r for r in rows
+            if isinstance(r, dict) and required <= r.keys()
+            and all(isinstance(r[k], str) for k in required - {'modified', 'size'})
+            and isinstance(r['modified'], (int, float)) and math.isfinite(r['modified'])
+            and isinstance(r['size'], int)
+            and self.in_scope(Path(r['path']))
+        } if isinstance(rows, list) else {}
+        raw_report = cached.get('report', {'count': 0, 'roots': [], 'issues': [], 'issue_count': 0, 'limited': False})
+        self.report = raw_report if isinstance(raw_report, dict) else {'count': 0, 'roots': [], 'issues': [], 'issue_count': 0, 'limited': False}
         self.state = read_json(self.state_dir / 'state.json', {'favorites': [], 'recent': {}})
         if not isinstance(self.state.get('favorites'), list):
             self.state['favorites'] = []
         if not isinstance(self.state.get('recent'), dict):
             self.state['recent'] = {}
         self.state['favorites'] = [v for v in self.state['favorites'] if isinstance(v, str)]
-        self.state['recent'] = {k: v for k, v in self.state['recent'].items()
-                                if isinstance(v, (int, float))}
+        self.state['recent'] = {
+            k: v for k, v in self.state['recent'].items()
+            if isinstance(v, (int, float)) and math.isfinite(v)
+        }
         self.scanning = False
         self.scan_error = ''
         self.token = secrets.token_urlsafe(32)
@@ -119,10 +225,11 @@ class Catalog:
 
     def _scan(self):
         try:
-            development = Path.home() / 'Desktop/01-项目开发'
             excludes = [PROJECT]
-            if development in self.roots and Path.home() / 'Desktop' in self.roots:
-                excludes.append(development)  # Its own final root gets a separate allowance.
+            # Give every explicit nested root its own scan budget instead of letting an ancestor root consume it.
+            for candidate in self.roots:
+                if any(parent != candidate and parent in candidate.parents for parent in self.roots):
+                    excludes.append(candidate)
             rows, report = discover(self.roots, exclude=excludes, max_seconds=60)
             with self.lock:
                 fresh = {r['id']: r for r in rows}
@@ -206,6 +313,8 @@ class Catalog:
             output = []
             for record in selected[offset:offset + limit]:
                 public = {k: v for k, v in record.items() if k not in {'text', 'uri'}}
+                if terms and fulltext:
+                    public['snippet'] = _match_excerpt(record.get('text', ''), terms, record.get('snippet', ''))
                 public.update(favorite=record['id'] in favorites, opened=recent.get(record['id']),
                               duplicates=hashes[record['digest']])
                 output.append(public)
@@ -248,22 +357,20 @@ class Catalog:
                 self.state['favorites'] = sorted(favorites)
             elif action == 'open':
                 path = Path(record['path'])
-                if path.suffix.lower() not in {'.html', '.htm'} or not allowed_path(path) or not path.is_file():
+                if path.suffix.lower() not in {'.html', '.htm'} or not allowed_path(path):
                     raise ValueError('原文件已移动、删除或变为符号链接，请刷新')
-                subprocess.run(['/usr/bin/open', str(path)], check=True, timeout=10, capture_output=True)
+                try:
+                    linfo = path.lstat()
+                except OSError:
+                    raise ValueError('原文件已移动、删除或变为符号链接，请刷新') from None
+                if stat.S_ISLNK(linfo.st_mode) or not stat.S_ISREG(linfo.st_mode):
+                    raise ValueError('原文件已移动、删除或变为符号链接，请刷新')
+                open_target(path)
                 self.state.setdefault('recent', {})[identifier] = time.time()
             else:
                 raise ValueError('未知操作')
             atomic_json(self.state_dir / 'state.json', self.state)
             return {'ok': True}
-
-
-APP_CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
-           "img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-EDITOR_CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; "
-              "img-src 'self' data: blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-POST_LIMITS = {'/api/editor/save': 24 * 1024 * 1024, '/api/editor/upload': 18 * 1024 * 1024,
-               '/api/editor/annotations': 2 * 1024 * 1024, '/api/editor/codex': 256 * 1024}
 
 
 def create_server(catalog, port, editor=None):
@@ -277,8 +384,8 @@ def create_server(catalog, port, editor=None):
         def log_message(self, *_):
             pass
 
-        def send(self, code, data, content_type='application/json; charset=utf-8', csp=APP_CSP):
-            body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+        def send(self, code, data, content_type='application/json; charset=utf-8', csp=APP_API_CSP):
+            body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
             self.send_response(code)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(body)))
@@ -298,9 +405,10 @@ def create_server(catalog, port, editor=None):
             if self.headers.get('Sec-Fetch-Site') in {'cross-site'}:
                 self.send(403, {'error': '跨站访问不允许'})
                 return False
-            if mutation and (origin != f'http://{host}' or
-                             self.headers.get('X-HTML-Token') != catalog.token or
-                             self.headers.get('Content-Type') != 'application/json'):
+            content_type = self.headers.get('Content-Type') or ''
+            if mutation and (origin != f'http://{host}'
+                             or self.headers.get('X-HTML-Token') != catalog.token
+                             or not JSON_CONTENT_TYPE_RE.match(content_type)):
                 self.send(403, {'error': '操作校验失败，请重新打开管理器'})
                 return False
             return True
@@ -311,15 +419,26 @@ def create_server(catalog, port, editor=None):
             try:
                 parts = urlsplit(self.path)
                 if parts.path == '/':
-                    page = (PROJECT / 'index.html').read_text().replace('__TOKEN__', catalog.token).replace('__FALLBACK__', '本机服务模式需执行 JavaScript；离线导出版本附有文字目录。')
-                    self.send(200, page.encode(), 'text/html; charset=utf-8')
+                    nonce = secrets.token_urlsafe(18)
+                    page = (
+                        template_path('index.html').read_text(encoding='utf-8')
+                        .replace('__NONCE__', nonce)
+                        .replace('__TOKEN__', catalog.token)
+                        .replace('__FALLBACK__', '本机服务模式需执行 JavaScript；离线导出版本附有文字目录。')
+                    )
+                    self.send(200, page.encode('utf-8'), 'text/html; charset=utf-8', APP_CSP_TEMPLATE.format(nonce=nonce))
                 elif parts.path == '/health':
                     self.send(200, {'ok': True, 'app': 'html-manager', 'scanning': catalog.scanning})
                 elif parts.path == '/api/library':
                     self.send(200, catalog.view(parse_qs(parts.query)))
                 elif parts.path == '/edit':
-                    page = (PROJECT / 'editor.html').read_text().replace('__TOKEN__', catalog.token)
-                    self.send(200, page.encode(), 'text/html; charset=utf-8', EDITOR_CSP)
+                    nonce = secrets.token_urlsafe(18)
+                    page = (
+                        template_path('editor.html').read_text(encoding='utf-8')
+                        .replace('__NONCE__', nonce)
+                        .replace('__TOKEN__', catalog.token)
+                    )
+                    self.send(200, page.encode('utf-8'), 'text/html; charset=utf-8', EDITOR_CSP_TEMPLATE.format(nonce=nonce))
                 elif parts.path.startswith('/p/'):
                     identifier, _, relative = parts.path[3:].partition('/')
                     body, kind, csp = editor.preview(identifier, relative)
@@ -330,6 +449,8 @@ def create_server(catalog, port, editor=None):
                     self.send(404, {'error': '页面不存在'})
             except FileNotFoundError:
                 self.send(404, {'error': '文件不存在或不允许预览'})
+            except PermissionError as error:
+                self.send(403, {'error': str(error)[:180] or '无权限访问目标文件或目录'})
             except (ValueError, OSError) as error:
                 self.send(400, {'error': str(error)[:180]})
 
@@ -344,15 +465,20 @@ def create_server(catalog, port, editor=None):
                     raise ValueError('请求大小超出限制')
                 if size > 16_384:
                     self.connection.settimeout(120)  # Large saves/uploads need more than the 10 s idle timeout.
-                payload = json.loads(self.rfile.read(size))
+                payload = json.loads(self.rfile.read(size), parse_constant=reject_nonfinite)
                 if not isinstance(payload, dict):
                     raise ValueError('请求格式错误')
+                editor.moderation.check_payload(payload)
                 if path.startswith('/api/editor/'):
                     self.send(200, editor.post(path.removeprefix('/api/editor/'), payload))
                 else:
                     self.send(200, catalog.mutate(path.removeprefix('/api/'), payload))
+            except ModerationError as error:
+                self.send(error.status_code, {'error': str(error)[:240], 'code': error.code})
             except Conflict as error:
                 self.send(409, {'error': str(error)[:300]})
+            except PermissionError as error:
+                self.send(403, {'error': str(error)[:180] or '无权限执行此操作'})
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 self.send(400, {'error': str(error)[:180]})
 
@@ -365,15 +491,71 @@ def theme_of(record):
     return '' if folder == '.' else folder.replace('\\', '/').split('/')[0]
 
 
-def render_export(data):
-    import html
-    payload = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+def redact_export_data(data: dict) -> dict:
+    """Strip local absolute path/root/file:// URIs for safe shareable static catalogs."""
+    root_labels: dict[str, str] = {}
+    used_labels: set[str] = set()
+
+    def label_for(raw_root: str) -> str:
+        if raw_root in root_labels:
+            return root_labels[raw_root]
+        base = Path(raw_root).name if raw_root else 'Library'
+        base = re.sub(r'[\\/:]+', '', base).strip() or 'Library'
+        candidate = base
+        suffix = 2
+        while candidate in used_labels:
+            candidate = f'{base}-{suffix}'
+            suffix += 1
+        used_labels.add(candidate)
+        root_labels[raw_root] = candidate
+        return candidate
+
+    redacted_records = []
+    for rec in data.get('records', []):
+        clean = {k: v for k, v in rec.items() if k not in {'path', 'uri'}}
+        clean['root'] = label_for(str(rec.get('root', '')))
+        folder = str(rec.get('folder', '.')).replace('\\', '/').lstrip('/')
+        clean['folder'] = folder or '.'
+        redacted_records.append(clean)
+
+    raw_report = data.get('report', {}) if isinstance(data.get('report'), dict) else {}
+    redacted_roots = []
+    for item in raw_report.get('roots', []):
+        if isinstance(item, dict):
+            redacted_roots.append({
+                'path': label_for(str(item.get('path', ''))),
+                'status': item.get('status', 'scanned'),
+                'count': item.get('count', 0),
+            })
+    redacted_issues = []
+    for item in raw_report.get('issues', []):
+        if isinstance(item, dict):
+            redacted_issues.append({
+                'path': Path(str(item.get('path', ''))).name or 'item',
+                'error': str(item.get('error', ''))[:120],
+            })
+    redacted_report = dict(raw_report)
+    redacted_report['roots'] = redacted_roots
+    redacted_report['ignored_paths'] = []
+    redacted_report['issues'] = redacted_issues
+    return {'records': redacted_records, 'report': redacted_report, 'shareable': True}
+
+
+def render_export(data, *, shareable: bool = False):
+    export_data = redact_export_data(data) if shareable else data
+    payload = (
+        json.dumps(export_data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        .replace('<', '\\u003c')
+        .replace('>', '\\u003e')
+        .replace('&', '\\u0026')
+    )
     entries = []
-    for record in data['records']:
+    for record in export_data['records']:
         entries.append(record['label'] + '\n' + record['title'] + '\n' + record['filename'] + '\n' + record.get('snippet', '') + '\n')
-    fallback = html.escape('\n'.join(entries))
+    fallback = html_lib.escape('\n'.join(entries))
+    template = template_path('index.html').read_text(encoding='utf-8').replace(' nonce="__NONCE__"', '')
     substitutions = {'__SNAPSHOT__': payload, '__FALLBACK__': fallback}
-    return re.sub(r'__SNAPSHOT__|__FALLBACK__', lambda match: substitutions[match.group()], (PROJECT / 'index.html').read_text())
+    return re.sub(r'__SNAPSHOT__|__FALLBACK__', lambda match: substitutions[match.group()], template)
 
 
 def main():
@@ -384,9 +566,10 @@ def main():
     parser.add_argument('--port', type=int, default=18455)
     parser.add_argument('--out', type=Path, help='export 的目标 HTML（已有文件不会覆盖，除非加 --force）')
     parser.add_argument('--force', action='store_true', help='export 时原地替换已有文件：先写同目录临时文件，再原子替换')
+    parser.add_argument('--shareable', action='store_true', help='export 时脱敏导出：移除本机绝对路径、根目录路径与 file:// URI')
     parser.add_argument('--open', action='store_true', help='启动后打开浏览器')
     args = parser.parse_args()
-    roots = [validate_root(r) for r in args.root] if args.root else None
+    roots = [validate_cli_root(r) for r in args.root] if args.root else None
     catalog = Catalog(args.state_dir, roots)
     if args.mode == 'serve':
         server = create_server(catalog, args.port)
@@ -394,7 +577,7 @@ def main():
         url = f'http://127.0.0.1:{server.server_port}'
         print(url, flush=True)
         if args.open:
-            subprocess.run(['/usr/bin/open', url], check=True)
+            open_target(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -406,18 +589,17 @@ def main():
         if catalog.scan_error:
             parser.exit(1, catalog.scan_error + '\n')
         if args.mode == 'scan':
-            print(json.dumps(catalog.report, ensure_ascii=False, indent=2))
+            print(json.dumps(catalog.report, ensure_ascii=False, indent=2, allow_nan=False))
         else:
             if not args.out:
                 parser.error('export 需要 --out')
             data = {'records': list(catalog.records.values()), 'report': catalog.report}
-            page = render_export(data)
+            page = render_export(data, shareable=args.shareable)
             args.out.parent.mkdir(parents=True, exist_ok=True)
             if args.force:
-                import tempfile
                 handle, temp = tempfile.mkstemp(prefix='.' + args.out.name + '.', suffix='.tmp', dir=args.out.parent)
                 try:
-                    with os.fdopen(handle, 'w') as stream:
+                    with os.fdopen(handle, 'w', encoding='utf-8') as stream:
                         os.chmod(temp, 0o600)
                         stream.write(page)
                         stream.flush()
@@ -427,7 +609,7 @@ def main():
                     Path(temp).unlink(missing_ok=True)
                     raise
             else:
-                with args.out.open('x') as stream:
+                with args.out.open('x', encoding='utf-8') as stream:
                     os.chmod(args.out, 0o600)
                     stream.write(page)
             print(str(args.out))

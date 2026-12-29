@@ -78,11 +78,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(again.view({'scope': ['favorites']})['total'], 1)
 
     def test_open_is_indexed_argument_array_and_tracks_history(self):
-        with patch('manager.subprocess.run') as run:
+        with patch('manager.sys.platform', 'darwin'), patch('manager.subprocess.run') as run:
             self.assertEqual(self.request('POST', '/api/open', {'id': self.identifier()})[0], 200)
             self.assertEqual(run.call_args.args[0], ['/usr/bin/open', str(self.html)])
         self.assertEqual(self.request('GET', '/api/library?scope=recent')[1]['total'], 1)
         self.assertEqual(self.request('POST', '/api/open', {'id': str(self.html)})[0], 400)
+
+    def test_open_target_cross_platform(self):
+        from manager import open_target
+        with patch('manager.sys.platform', 'darwin'), patch('manager.subprocess.run') as run:
+            open_target('/tmp/demo.html')
+            self.assertEqual(run.call_args.args[0], ['/usr/bin/open', '/tmp/demo.html'])
+        with patch('manager.sys.platform', 'linux'), patch('manager.shutil.which', return_value='/usr/bin/xdg-open'), patch('manager.subprocess.run') as run:
+            open_target('/tmp/demo.html')
+            self.assertEqual(run.call_args.args[0], ['/usr/bin/xdg-open', '/tmp/demo.html'])
+        with patch('manager.sys.platform', 'win32'), patch.object(os, 'startfile', create=True) as startfile:
+            open_target('C:\\demo.html')
+            startfile.assert_called_once_with('C:\\demo.html')
 
     def test_missing_and_replaced_symlink_refused(self):
         identifier = self.identifier()
@@ -171,9 +183,16 @@ class RuntimeTests(unittest.TestCase):
                 raise OSError('replace blocked')
             return real_replace(src, dst)
         def failing_fsync(fd):  # Only the export temp file (sibling of --out, named .catalog.html.*.tmp) fails.
-            import fcntl
-            name = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b'\0').decode()
-            if Path(name).parent == out.parent and Path(name).name.startswith('.' + out.name + '.'):
+            name = ''
+            try:
+                import fcntl
+                if hasattr(fcntl, 'F_GETPATH'):
+                    name = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b'\0').decode()
+            except OSError:
+                pass
+            if not name and Path(f'/proc/self/fd/{fd}').exists():
+                name = os.readlink(f'/proc/self/fd/{fd}')
+            if name and Path(name).parent == out.parent and Path(name).name.startswith('.' + out.name + '.'):
                 raise OSError('disk full')
             return real_fsync(fd)
         def run(**patches):
@@ -288,21 +307,102 @@ class RuntimeTests(unittest.TestCase):
         restored.refresh(asynchronous=False)
         self.assertEqual(restored.view({})['total'], 1)
 
-    def test_desktop_personal_and_development_have_separate_root_allowances(self):
+    def test_nested_explicit_roots_have_separate_root_allowances(self):
         home = self.directory / 'home'
-        personal = home / 'Desktop/02-学习资料'
-        development = home / 'Desktop/01-项目开发'
-        personal.mkdir(parents=True);development.mkdir()
-        (personal / 'personal.html').write_text('<title>个人学习报告</title>')
-        (development / 'dev.html').write_text('<title>开发报告</title>')
-        with patch('manager.Path.home', return_value=home):
+        study = home / 'Desktop/study'
+        projects = home / 'Desktop/projects'
+        study.mkdir(parents=True)
+        projects.mkdir(parents=True)
+        (study / 'study.html').write_text('<title>学习笔记</title>')
+        (projects / 'project.html').write_text('<title>项目文档</title>')
+        env_roots = os.pathsep.join([str(home / 'Desktop'), str(projects)])
+        with patch.dict(os.environ, {'HTML_MANAGER_ROOTS': env_roots}), patch('manager.Path.home', return_value=home):
             new = Catalog(self.directory / 'partition-state')
-            self.assertEqual(new.roots[-1], development)
+            self.assertEqual(new.roots, [home / 'Desktop', projects])
             new.refresh(asynchronous=False)
         self.assertEqual(len(new.records), 2)
         roots = {r['filename']: r['root'] for r in new.records.values()}
-        self.assertEqual(roots['personal.html'], str(home / 'Desktop'))
-        self.assertEqual(roots['dev.html'], str(development))
+        self.assertEqual(roots['study.html'], str(home / 'Desktop'))
+        self.assertEqual(roots['project.html'], str(projects))
+
+    def test_default_roots_are_generic_and_honor_env_override(self):
+        from manager import default_roots
+        home = self.directory / 'home'
+        with patch.dict(os.environ, {'HTML_MANAGER_ROOTS': ''}), patch('manager.Path.home', return_value=home):
+            self.assertEqual(default_roots(), [home / 'Documents', home / 'Downloads', home / 'Desktop'])
+        custom = os.pathsep.join([str(self.sources), str(self.directory)])
+        with patch.dict(os.environ, {'HTML_MANAGER_ROOTS': custom}):
+            self.assertEqual(default_roots(), [self.sources, self.directory])
+
+    def test_content_type_charset_and_nonfinite_json_rejected(self):
+        status, _ = self.request(
+            'POST',
+            '/api/favorite',
+            {'id': self.identifier()},
+            headers={'Content-Type': 'application/json; charset=utf-8'},
+        )
+        self.assertEqual(status, 200)
+        for bad_raw in [b'{"id": NaN}', b'{"id": Infinity}', b'{"id": -Infinity}']:
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            conn.request(
+                'POST',
+                '/api/favorite',
+                body=bad_raw,
+                headers={
+                    'Host': f'127.0.0.1:{self.port}',
+                    'Origin': f'http://127.0.0.1:{self.port}',
+                    'X-HTML-Token': self.catalog.token,
+                    'Content-Type': 'application/json; charset=utf-8',
+                },
+            )
+            resp = conn.getresponse()
+            resp.read()
+            conn.close()
+            self.assertEqual(resp.status, 400, bad_raw)
+
+    def test_csp_uses_per_request_cryptographic_nonce_without_unsafe_inline(self):
+        import re
+        nonces = set()
+        for path in ('/', '/', '/edit?id=' + self.identifier(), '/edit?id=' + self.identifier()):
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            conn.request('GET', path, headers={'Host': f'127.0.0.1:{self.port}'})
+            resp = conn.getresponse()
+            body = resp.read().decode('utf-8')
+            csp = resp.getheader('Content-Security-Policy') or ''
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            match = re.search(r"script-src 'nonce-([A-Za-z0-9_-]+)'", csp)
+            self.assertIsNotNone(match, csp)
+            self.assertNotIn("script-src 'unsafe-inline'", csp)
+            nonce = match.group(1)
+            self.assertIn(f'<script nonce="{nonce}">', body)
+            nonces.add(nonce)
+        self.assertEqual(len(nonces), 4)
+
+    def test_shareable_export_strips_local_paths_and_file_uris(self):
+        import manager
+        out = self.directory / 'shareable.html'
+        argv = ['manager.py', 'export', '--root', str(self.sources), '--out', str(out),
+                '--state-dir', str(self.directory / 'share-state'), '--shareable']
+        with patch('manager.sys.argv', argv):
+            manager.main()
+        content = out.read_text(encoding='utf-8')
+        self.assertNotIn('file://', content)
+        self.assertNotIn(str(self.sources), content)
+        self.assertNotIn('nonce="__NONCE__"', content)
+        self.assertIn('核心需求研究', content)
+
+    def test_post_rejects_byok_fields_and_deep_nesting(self):
+        for field in ('apiKey', 'baseUrl', 'proxyUrl', 'customUrl', 'endpoint'):
+            status, payload = self.request('POST', '/api/favorite', {'id': self.identifier(), field: 'https://evil.example'})
+            self.assertEqual(status, 422, (field, payload))
+        nested = {'id': self.identifier()}
+        cur = nested
+        for _ in range(11):
+            cur['child'] = {}
+            cur = cur['child']
+        status, payload = self.request('POST', '/api/favorite', nested)
+        self.assertEqual(status, 422, payload)
 
 
 if __name__ == '__main__':

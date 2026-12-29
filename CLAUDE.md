@@ -1,24 +1,40 @@
-# HTML Manager — contributor instructions
+# HTML Library Manager — Contributor Instructions
 
 ## Prerequisites
-Use macOS with Python 3.10 or later. Runtime requires only the Python standard library. Browser tests reuse an installed Playwright package; set PLAYWRIGHT_MODULE to its index.mjs before invoking the test runner.
+Works on macOS, Linux, and Windows with Python 3.10+. Runtime requires only the Python standard library (zero third-party dependencies). Browser regression tests use Node.js and an installed Playwright package; set `PLAYWRIGHT_MODULE` to its `index.mjs` and `CHROMIUM_EXECUTABLE` (or `CHROME_HEADLESS_SHELL`) to a headless Chromium binary before running them.
 
-## Project map
-Read library.py for read-only discovery and extractive topic labels. Read manager.py for persistence, export and optional loopback HTTP APIs. Read editor.py for the editor backend (preview serving, save/versions, annotations, uploads, Codex jobs) and editor.html for the editing workbench. Read index.html for UI tokens and escaped text rendering. Read docs/PRD.md for scope and docs/TECH.md for trust boundaries.
+## Project Map
+- `library.py`: Read-only local HTML discovery, symlink-safe extraction (`lstat` + `O_NOFOLLOW`), and extractive topic labels.
+- `manager.py`: Index state persistence, static/shareable HTML catalog export (`export`, `--shareable`), cross-platform `open_target()`, and optional loopback HTTP server (`serve`) with per-request CSP nonces.
+- `editor.py` & `editor.html`: Service-mode visual editor backend and workbench (directory-scoped offline-first preview, versioned saves, unified text diffs, annotations, raster-only uploads, allowlisted-env Codex jobs, auto-pruned job directories).
+- `moderation.py`: Fail-closed server-side NSFW/jailbreak text & HTML moderation plus BYOK/custom-endpoint and JSON depth rejection (`422`/`503`).
+- `index.html`: Shared UI template for loopback service mode, portable static export, and shareable redacted export (all 10 UI states, CJK IME safety, `<mark>` search highlighting, EN/ZH toggle).
+- `docs/PRD.md`, `docs/TECH.md`, `docs/REQUEST.md`: Product scope, trust boundaries, and core requirements.
 
 ## Workflow
-1. Preserve original HTML files. Index metadata without executing HTML scripts or uploading source content.
-2. Before revising existing project files, save named files with ai-file-checkpoint and record its ID in .omc/plans/html-manager-todo.md.
-3. Run python3 manager.py --help to check CLI syntax. Run python3 manager.py scan --root <directory> --state-dir <test-state> for a bounded scan. With no source arguments, use documented personal source defaults.
-4. Run python3 -m unittest -v test_library.py test_manager.py test_editor.py after changes to discovery, state, editor or HTTP behavior. test_editor.py and test_editor_browser.mjs use a fake codex script; never call the real Codex CLI from automated tests.
-5. Run PLAYWRIGHT_MODULE=/opt/homebrew/lib/node_modules/playwright/index.mjs (the Playwright installed on this machine, 1.57.0) node test_browser.mjs for 390, 768 and 1440 viewport acceptance against a temporary fixture server. Production data is excluded from fixture tests. Fixtures are created next to the test scripts (or under ~/Desktop if the scripts run from a copy outside non-hidden $HOME paths) because manager.validate_root rejects os.tmpdir(); do not loosen validate_root. test_browser.mjs records the /usr/bin/open argv instead of launching the desktop browser and deletes its fixture directory on exit. Set HTML_MANAGER_NATIVE_OPEN=1 only for a requested visible check; that mode really opens the fixture and keeps it, so remove the printed FIXTURE_DIRECTORY afterwards. Run the same PLAYWRIGHT_MODULE with node test_mobile.mjs for the offline export on a 390px phone viewport. Run the same PLAYWRIGHT_MODULE with node test_editor_browser.mjs after editor changes. All three browser scripts launch ~/.local/bin/chrome-headless-shell (override with CHROME_HEADLESS_SHELL) and must not use a browser channel. They do not use the Chromium revision that Playwright pins, because each Playwright release pins one exact revision (1.57.0 pins chromium_headless_shell-1200) while the cache holds other revisions (1208 to 1234), so a bare chromium.launch() fails with "Executable doesn't exist"; the wrapper script picks the newest cached headless shell. The WebKit leg of test_mobile.mjs needs the exact WebKit revision of the installed Playwright (`npx playwright install webkit`; the cache holds webkit-2287 and 1.57.0 expects webkit-2227). If it is missing, test_mobile.mjs prints "WEBKIT NOT INSTALLED - NOT RUN" and ends with "WEBKIT UNVERIFIED" in the SUMMARY line: that is not a pass. Set REQUIRE_WEBKIT=1 to make a missing WebKit fail the run. Do not download browsers without the owner's approval.
-6. For temporary runtime testing, run python3 manager.py serve --root <fixture-directory> --state-dir <test-state> --port 0. Stop only the server process created by this test.
-7. Export a new portable catalog with python3 manager.py export --out <new-file.html>. Existing output is refused unless --force is given; --force writes a temp file in the same directory and os.replace()s it, which is how 更新静态目录.command refreshes the pinned 16-飞书HTML/00-HTML资料库管理器.html in place (that pinned export is scoped to --root 16-飞书HTML with --state-dir ~/.local/share/html-manager/pinned-16 so it stays small and never touches the serve cache). The theme select value is a JSON [root, name] pair; if the selected theme disappears after a refresh the UI clears it and re-queries. Theme folders (first-level subdirectories under a root) are exposed as `themes` in /api/library and the snapshot, grouped by root. Export includes local filenames, paths and searchable text; keep it private to the owner; desktop exports sync to the owner's iCloud.
-8. Before persistent deployment or login startup installation, resolve the original dictation's deployment ambiguity. Do not infer deployment consent from passing tests.
-9. Record PASS, REVISE, WAITING or N/A per PRD item in the ledger. Include source SHA-256, test command and time. Report pending user-usage evidence separately from machine checks.
+1. Preserve original HTML files. Scanning and searching never modify source files or execute source HTML scripts.
+2. Configure default roots via `HTML_MANAGER_ROOTS` (OS path-separated) or pass `--root <dir>` explicitly. Without custom config, defaults are `Documents`, `Downloads`, and `Desktop`.
+3. Run Python unit tests (with bytecode disabled to keep worktrees clean):
+   ```sh
+   PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v test_library.py test_manager.py test_editor.py test_portable.py
+   ```
+   Automated tests use temporary directories and a fake `codex` script; never invoke the real Codex CLI from tests.
+4. Run Playwright browser suites (320 / 390 / 768 / 1440 viewports, fixtures isolated inside `os.tmpdir()` so the repository worktree stays clean):
+   ```sh
+   export PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
+   export CHROMIUM_EXECUTABLE=/path/to/chrome-headless-shell
+   node test_browser.mjs
+   node test_editor_browser.mjs
+   node test_mobile.mjs
+   ```
+   `test_mobile.mjs` reports `WEBKIT UNVERIFIED` if the matching WebKit revision is not installed; set `REQUIRE_WEBKIT=1` to require WebKit.
+5. Static export examples:
+   ```sh
+   python3 manager.py export --root "$HOME/Documents" --out /tmp/catalog.html --force
+   python3 manager.py export --root "$HOME/Documents" --out /tmp/shareable.html --shareable --force
+   ```
+   `--shareable` strips local `path`, `root`, and `file://` URIs for safe external sharing.
 
-## Error handling and report
-If a root is unavailable or a cap is reached, report partial coverage and preserve cached unverified items. If source-open fails, display the failure and suggest refresh. After review, report findings with file/line, reproduction, severity and disposition. Never fabricate NLPM plugin scores for Python/HTML runtime code.
-
-## Scope boundary
-Implement search, short labels, favorites, history, directory settings, source-open and the service-mode editor (explicit save or applied Codex job only, always with a version backup). Keep editor previews script-disabled. Leave deletion, cloud upload, login/payment and unattended startup out of this version.
+## Security & Scope Boundaries
+- Never weaken `validate_root()` for HTTP `POST /api/roots`, never weaken `ModerationGate`, never reintroduce `script-src 'unsafe-inline'` or `prompt()`/`confirm()`, and never allow `.svg`/`.html` assets into `Editor.apply()`.
+- Keep source deletion, cloud upload, BYOK remote endpoints, and unattended background startup out of scope.

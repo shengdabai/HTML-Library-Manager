@@ -1,18 +1,24 @@
 #!/bin/zsh
-# 原地刷新 16-飞书HTML 根层的置顶目录 00-HTML资料库管理器.html（先写临时文件再原子替换，旧文件不会残留）。
-# 置顶目录只收录 16-飞书HTML 本身（体积小、手机可开）；全库检索请用 启动本机管理器.command（本机服务）。
-# 默认只刷新、不打开浏览器：每次归档 HTML 后飞书 bot 和本机 Agent 都会运行本脚本，自动打开会反复弹出管理器。要看结果时加 --open。
+# 原地刷新静态 HTML 目录（先写临时文件再原子替换，旧文件不会残留）。
+# 可通过环境变量覆盖来源目录与输出路径：
+#   HTML_MANAGER_EXPORT_ROOT（默认 "$HOME/Documents"）
+#   HTML_MANAGER_EXPORT_OUT（默认 "$library/00-HTML资料库目录.html"）
+# 默认只刷新、不弹出浏览器；需要刷新后自动打开时加 --open；需要脱敏分享版时加 --shareable。
 set -eu
-case "$#:${1:-}" in
-  0:) open_after=0 ;;
-  1:--open) open_after=1 ;;
-  *) print -u2 '用法：更新静态目录.command [--open]（--open：刷新后在浏览器打开置顶目录）'; exit 2 ;;
-esac
+open_after=0
+shareable_args=()
+for arg in "$@"; do
+  case "$arg" in
+    --open) open_after=1 ;;
+    --shareable) shareable_args=(--shareable) ;;
+    *) print -u2 '用法：更新静态目录.command [--open] [--shareable]'; exit 2 ;;
+  esac
+done
 cd "${0:A:h}"
-library="$HOME/Desktop/03-内容创作/16-飞书HTML"
-catalog_target="$library/00-HTML资料库管理器.html"
-python3 manager.py export --root "$library" --state-dir "$HOME/.local/share/html-manager/pinned-16" --out "$catalog_target" --force
-print "已原地刷新置顶目录：$catalog_target"
+library="${HTML_MANAGER_EXPORT_ROOT:-$HOME/Documents}"
+catalog_target="${HTML_MANAGER_EXPORT_OUT:-$library/00-HTML资料库目录.html}"
+python3 manager.py export --root "$library" --state-dir "$HOME/.local/share/html-manager/static-export" --out "$catalog_target" --force "${shareable_args[@]}"
+print "已原地刷新静态目录：$catalog_target"
 if (( open_after )); then
   open "$catalog_target"
 fi

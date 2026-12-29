@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "html-library-manager"
+version = "1.0.0"
+description = "Cross-platform, zero-dependency local HTML search library, offline/shareable catalog exporter, and script-free visual editor."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+authors = [
+  { name = "Tony Sheng", email = "tony@zturnsgo.com" },
+]
+keywords = ["html", "library", "search", "offline", "local-first", "creator-tools", "editor"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Text Processing :: Markup :: HTML",
+]
+
+[project.urls]
+Homepage = "https://zturnsgo.com"
+Repository = "https://github.com/shengdabai/HTML-Library-Manager"
+
+[project.scripts]
+html-library-manager = "manager:main"
+
+[tool.setuptools]
+py-modules = ["library", "manager", "editor", "moderation"]
+include-package-data = true
+
+[tool.setuptools.data-files]
+"share/html-library-manager" = ["index.html", "editor.html"]

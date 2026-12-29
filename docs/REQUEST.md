@@ -1,5 +1,16 @@
-# Original request
-帮我开发一个html管理器，我的要求是他们识别到我电脑上搜的HTML，然后依据每个一直填没有文件的这个名称，然后做一个简要概括用简短的几个字来概括核心内容，然后这样的话去在列表上呈现出每个纸条，然后我点开就可以立刻打开html，同时在通过chat功能你们在讨论商量一下这个管理器还可以有哪些功能进步优化这个取消本机部署就可以了，方便我在电脑上随时查看这些HTML，然后同时也方便我去搜索你来全面开放，然后完成后进行审核优化，确保准备流程项目完整完善使用devflow全方位开发完成后nlpm审核优化迭代
+# Product Origin & Core Requirements
 
-## Interpretation
-Discover existing local HTML; summarize filename and safe extracted text into brief Chinese labels; searchable rows/cards; click opens original files; local availability; consult ChatGPT about scope improvements; devflow and NLPM review. Deployment wording remains unresolved. Do not modify, delete or upload source HTML. Full-computer search means user content discovery, with library/cache/credential and dependency directories excluded; report coverage and allow root configuration.
+## Problem Statement
+Creators, researchers, and developers accumulate hundreds of standalone local HTML files (reports, exported notes, prototypes, tutorials) across multiple folders. Standard OS file search rarely exposes concise page topics, struggles with script-noisy HTML markup, and lacks a safe way to annotate or revise pages without risking accidental overwrites.
+
+## Core Goals
+1. **Safe Read-Only Discovery**: Scan explicitly configured local directories (`Documents`, `Downloads`, `Desktop`, or custom roots via `HTML_MANAGER_ROOTS` / `--root`) while excluding hidden, credential, symlink, dependency, build, and cache directories.
+2. **Traceable Extractive Labels**: Extract concise topic labels (<= 20 chars) from `<title>`, headings (`<h1>`–`<h3>`), or filename without executing any HTML scripts or sending content to remote APIs.
+3. **Instant Search & Native Open**: Provide full-text and metadata-only search, theme-folder grouping, favorites, recent history, and cross-platform native open (`open` on macOS, `xdg-open` on Linux, `os.startfile` on Windows).
+4. **Portable & Shareable Exports**: Generate self-contained offline HTML catalogs (`export`), plus a redacted `--shareable` mode that strips local absolute paths and `file://` URIs.
+5. **Safe In-Place Editing Workbench**: In loopback service mode (`127.0.0.1`), allow script-free visual text/element editing, versioned backups with text diff preview, external annotations, and optional moderated local Codex CLI jobs with strict raster-image and NSFW/BYOK guardrails.
+
+## Non-Goals
+- Unbounded whole-disk crawling or silent background daemons.
+- Source file deletion, cloud upload, user accounts, or payment gateways.
+- Executing untrusted source HTML scripts inside the manager or editor preview.

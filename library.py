@@ -139,10 +139,14 @@ def short_label(title: str, headings: list[str], filename: str) -> tuple[str, st
 def extract(path: Path) -> dict:
     if not allowed_path(path):
         raise ValueError('不允许索引隐藏、敏感或符号链接路径')
-    if getattr(path.stat(), 'st_flags', 0) & getattr(stat, 'SF_DATALESS', 0):
+    linfo = path.lstat()
+    if stat.S_ISLNK(linfo.st_mode) or not stat.S_ISREG(linfo.st_mode):
+        raise ValueError('不允许索引符号链接或非常规文件')
+    if getattr(linfo, 'st_flags', 0) & getattr(stat, 'SF_DATALESS', 0):
         raise OSError(errno.EAGAIN, '云端文件仅有占位符；未下载正文')
     # O_NOFOLLOW and regular-file check prevent devices/FIFOs and final symlink races.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    fd = os.open(path, flags)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
@@ -188,8 +192,8 @@ def filename_record(path: Path) -> dict:
     """Keep discoverable regular HTML when cloud/offline bytes cannot be read."""
     if not allowed_path(path):
         raise ValueError('不允许的路径')
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode):
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise ValueError('不是普通文件')
     identifier = hashlib.sha256(str(path).encode()).hexdigest()[:24]
     title = clean_title(path.stem)
